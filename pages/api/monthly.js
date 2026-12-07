@@ -325,7 +325,7 @@ export default withAuth(async (req, res) => {
   if (rsGrossTot >= 100 && totalRefunds / rsGrossTot >= 0.12) {
     needsAttention.push({
       id: 'refunds',
-      title: `RS refunds are ${Math.round((totalRefunds / rsGrossTot) * 100)}% of RS gross this month`,
+      title: `Revenue Sharing refunds are ${Math.round((totalRefunds / rsGrossTot) * 100)}% of Revenue Sharing gross this month`,
       action: 'Check which venues are issuing refunds.',
     });
   }
@@ -357,7 +357,7 @@ export default withAuth(async (req, res) => {
         quiet += 1;
         needsAttention.push({
           id: `quiet-${name}`,
-          title: `${name} had RS sales last month and none this month`,
+          title: `${name} had Revenue Sharing sales last month and none this month`,
           action: 'Check the chairs and whether Daily Raw Data includes this site.',
         });
       }
