@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
-import { PieChart, Pie, Cell, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts';
 import Layout from '../components/Layout';
 import { useAuth } from '../context/AuthContext';
 import { authedFetch } from '../lib/firebaseClient';
@@ -440,22 +440,7 @@ export default function Monthly() {
         </div>
       </div>
 
-      <div className="card">
-        <h3 style={{ marginTop: 0 }}>6-Month Financial Trend</h3>
-        <p className="muted" style={{ marginTop: 0 }}>Revenue is Revenue Sharing net + Corporate Wellness payments received. The current month is month-to-date.</p>
-        <ResponsiveContainer width="100%" height={260}>
-          <LineChart data={data.trend || []}>
-            <CartesianGrid strokeDasharray="3 3" stroke="var(--iron)" strokeOpacity={0.4} />
-            <XAxis dataKey="month" tick={{ fontSize: 10 }} />
-            <YAxis tick={{ fontSize: 11 }} tickFormatter={fmt} />
-            <Tooltip formatter={(v) => fmt(v)} />
-            <Legend />
-            <Line type="linear" dataKey="income" name="Revenue" stroke="#E85D20" strokeWidth={2.5} dot />
-            <Line type="linear" dataKey="expenses" name="Expenses" stroke="#0C0A09" strokeWidth={2.5} dot />
-            <Line type="linear" dataKey="net" name="Profit" stroke="#D9A441" strokeWidth={2.5} dot />
-          </LineChart>
-        </ResponsiveContainer>
-      </div>
+      <RsPayoutsTable periodDatas={periodDatas} />
 
       {owedOpen && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(12,10,9,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100, padding: 16 }} onClick={() => setOwedOpen(false)}>
@@ -497,6 +482,83 @@ export default function Monthly() {
         </div>
       )}
     </Layout>
+  );
+}
+
+
+function RsPayoutsTable({ periodDatas }) {
+  const byVenue = {};
+  (periodDatas || []).forEach(({ data: d }) => {
+    (d.locationTable || []).forEach((l) => {
+      if (l.model !== 'Revenue Sharing' || l.commercial === false) return;
+      const name = l.location || '';
+      if (!name) return;
+      if (!byVenue[name]) byVenue[name] = { venue: name, gross: 0, refunds: 0, net: 0 };
+      const gross = Number(l.received) || 0;
+      const refunds = Number(l.refunds) || 0;
+      const net = Number(l.netIncome) || (gross - refunds);
+      byVenue[name].gross += gross;
+      byVenue[name].refunds += refunds;
+      byVenue[name].net += net;
+    });
+  });
+  const rows = Object.values(byVenue).sort((a, b) => b.net - a.net);
+  const money = (row) => {
+    const split = rsSplit(row.net);
+    return { gross: row.gross, refunds: row.refunds, net: split.total, lemo: split.lemo, venue: split.venue, bd: split.bd };
+  };
+  const tot = rows.reduce((s, row) => {
+    const m = money(row);
+    return { gross: s.gross + m.gross, refunds: s.refunds + m.refunds, net: s.net + m.net, lemo: s.lemo + m.lemo, venue: s.venue + m.venue, bd: s.bd + m.bd };
+  }, { gross: 0, refunds: 0, net: 0, lemo: 0, venue: 0, bd: 0 });
+  return (
+    <div className="card">
+      <h3 style={{ marginTop: 0 }}>Revenue Sharing venue payouts</h3>
+      <p className="muted" style={{ marginTop: -6 }}>70 / 20 / 10 of Revenue Sharing net after refunds. Corporate Wellness sites are not included.</p>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Venue</th>
+              <th title="Revenue Sharing total amount before refunds.">Gross</th>
+              <th title="Refunds from Daily Raw Data.">Refunds</th>
+              <th title="Gross minus refunds.">Net</th>
+              <th title="70% of net. LEMO is the remainder so LEMO + venue + BD equals net.">LEMO</th>
+              <th title="20% of net.">Venue payout</th>
+              <th title="10% of net.">BD payout</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((v) => {
+              const m = money(v);
+              return (
+                <tr key={v.venue}>
+                  <td>{v.venue}</td>
+                  <td>{fmt(m.gross)}</td>
+                  <td>{fmt(m.refunds)}</td>
+                  <td>{fmt(m.net)}</td>
+                  <td>{fmt(m.lemo)}</td>
+                  <td>{fmt(m.venue)}</td>
+                  <td>{fmt(m.bd)}</td>
+                </tr>
+              );
+            })}
+            {rows.length > 0 && (
+              <tr>
+                <td><strong>TOTAL</strong></td>
+                <td><strong>{fmt(tot.gross)}</strong></td>
+                <td><strong>{fmt(tot.refunds)}</strong></td>
+                <td><strong>{fmt(tot.net)}</strong></td>
+                <td><strong>{fmt(tot.lemo)}</strong></td>
+                <td><strong>{fmt(tot.venue)}</strong></td>
+                <td><strong>{fmt(tot.bd)}</strong></td>
+              </tr>
+            )}
+            {rows.length === 0 && <tr><td colSpan={7} className="muted">No Revenue Sharing venues for the selected months</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }
 
