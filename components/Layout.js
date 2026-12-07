@@ -13,6 +13,7 @@ const NAV = [
   { code: 'tasks', label: 'Tasks' },
   { code: 'timeoff', label: 'Time Off' },
   { code: 'mo', label: 'Monthly Overview' },
+  { code: 'monthly-reporting', label: 'Monthly Reporting' },
   { code: 'financials', label: 'Financials' },
   { code: 'reporting', label: 'Reporting' },
   { code: 'loc', label: 'Installations' },
@@ -20,7 +21,7 @@ const NAV = [
   { code: 'opportunities', label: 'Venue Directory' },
 ];
 const ADMIN_NAV = [{ code: 'admin-users', label: 'Manage Users' }, { code: 'admin-import', label: 'Import Data' }];
-const PDF_PAGES = ['mo', 'financials', 'reporting'];
+const PDF_PAGES = ['mo', 'monthly-reporting', 'financials', 'reporting'];
 
 function canSeeReporting(session) {
   if (!session) return false;
@@ -58,6 +59,9 @@ export default function Layout({ active, onNavigate, children }) {
   const visibleNav = NAV.filter((n) => {
     if (n.code === 'reporting') return canSeeReporting(session);
     if (n.code === 'timeoff') return canSeeTimeOff(session);
+    if (n.code === 'monthly-reporting') {
+      return session.tabs === 'all' || session.tabs.includes('monthly-reporting') || session.tabs.includes('mo');
+    }
     return session.tabs === 'all' || session.tabs.includes(n.code);
   });
 
@@ -67,7 +71,9 @@ export default function Layout({ active, onNavigate, children }) {
       ? canSeeReporting(session)
       : active === 'timeoff'
         ? canSeeTimeOff(session)
-        : (session.tabs === 'all' || session.tabs.includes(active))
+        : active === 'monthly-reporting' || active === 'contracts'
+          ? (session.tabs === 'all' || session.tabs.includes('monthly-reporting') || session.tabs.includes('mo') || session.tabs.includes('contracts'))
+          : (session.tabs === 'all' || session.tabs.includes(active))
   ));
 
   function handleNav(code) {
@@ -82,6 +88,14 @@ export default function Layout({ active, onNavigate, children }) {
     }
     if (code === 'timeoff') {
       router.push('/timeoff');
+      return;
+    }
+    if (code === 'monthly-reporting') {
+      router.push('/monthly-reporting');
+      return;
+    }
+    if (code === 'contracts') {
+      router.push('/contracts');
       return;
     }
     onNavigate(code);
