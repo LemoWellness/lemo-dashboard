@@ -14,13 +14,13 @@ const RS_VENUE = 0.2;
 const RS_BD = 0.1;
 const NET_HINT = 'Net income after refunds';
 
-// Temporary monthly totals from the Stripe unified payments export and Nayax Sales Analysis.
+// Temporary monthly totals from the Stripe unified payments export (amounts over $150 excluded — those are CW invoices) and Nayax Sales Analysis.
 // Replace with live collections once uploads / webhooks are in place.
 const STRIPE_BY_MONTH = {
-  '2026-08': { amount: 640, count: 5 },
+  '2026-08': { amount: 40, count: 4 },
   '2026-09': { amount: 156, count: 15 },
-  '2026-10': { amount: 743, count: 13 },
-  '2026-11': { amount: 463, count: 13 },
+  '2026-10': { amount: 143, count: 12 },
+  '2026-11': { amount: 163, count: 12 },
   '2026-12': { amount: 35, count: 3 },
 };
 const NAYAX_BY_MONTH = {
