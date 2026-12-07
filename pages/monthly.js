@@ -180,7 +180,7 @@ export default function Monthly() {
   const rsChairsFromTable = (data.locationTable || [])
     .filter((l) => l.model === 'Revenue Sharing' && l.commercial !== false)
     .reduce((s, l) => s + (Number(l.chairs) || 0), 0);
-  const hasIncompleteExpenses = periodDatas.some(({ data: d }) => !(Number(d.totalExpenses) > 0) && !(d.expenseBreakdown || []).length);
+  const hasIncompleteExpenses = selectedMonths.length > 1 && periodDatas.some(({ data: d }) => !(Number(d.totalExpenses) > 0) && !(d.expenseBreakdown || []).length);
   const stripe = selectedMonths.length === 1
     ? (STRIPE_BY_MONTH[selectedMonths[0]] || { amount: 0, count: 0 })
     : periodDatas.reduce((s, { key }) => {
@@ -238,7 +238,10 @@ export default function Monthly() {
       {(() => {
         const missing = periodDatas.filter(({ data: d }) => !(Number(d.totalExpenses) > 0) && !(d.expenseBreakdown || []).length).map(({ data: d }) => d.month);
         if (missing.length) {
-          return <p style={{ color: '#dc2626', marginTop: 0, marginBottom: 16, fontSize: '0.85rem', fontWeight: 400 }}>The Bench expense report has not been uploaded for {missing.join(', ')}. It is usually added at the end of the month.</p>;
+          const msg = missing.length === 1
+            ? 'Bench report is not uploaded yet.'
+            : `Bench report is not uploaded yet for ${missing.join(', ')}.`;
+          return <p style={{ color: '#dc2626', marginTop: 0, marginBottom: 16, fontSize: '0.85rem', fontWeight: 400 }}>{msg}</p>;
         }
         return null;
       })()}
