@@ -180,6 +180,7 @@ export default function Monthly() {
   const rsChairsFromTable = (data.locationTable || [])
     .filter((l) => l.model === 'Revenue Sharing' && l.commercial !== false)
     .reduce((s, l) => s + (Number(l.chairs) || 0), 0);
+  const hasIncompleteExpenses = periodDatas.some(({ data: d }) => !(Number(d.totalExpenses) > 0) && !(d.expenseBreakdown || []).length);
   const stripe = selectedMonths.length === 1
     ? (STRIPE_BY_MONTH[selectedMonths[0]] || { amount: 0, count: 0 })
     : periodDatas.reduce((s, { key }) => {
@@ -247,9 +248,23 @@ export default function Monthly() {
 
       <div className="grid-4">
         <Kpi label="Net Income" value={fmt(totalIncome)} hint={selectedMonths.length === 1 ? "Revenue Sharing net plus Corporate Wellness payments received. This is not the Reporting total, which is Revenue Sharing only." : "Summed Revenue Sharing net plus Corporate Wellness payments received across selected months."} />
-        <Kpi label="Total Expenses" value={fmt(totalExpenses)} hint={selectedMonths.length === 1 ? "Company-wide expenses from Financials for this month." : "Company-wide expenses summed across selected months."} />
+        <Kpi
+          label="Total Expenses"
+          value={hasIncompleteExpenses ? 'Incomplete' : fmt(totalExpenses)}
+          negative={hasIncompleteExpenses}
+          hint={hasIncompleteExpenses
+            ? "Incomplete: one or more selected months are missing a Bench expense report."
+            : (selectedMonths.length === 1 ? "Company-wide expenses from Financials for this month." : "Company-wide expenses summed across selected months.")}
+        />
         <Kpi label="Refunds" value={fmt(totalRefunds)} hint={selectedMonths.length === 1 ? "Revenue Sharing refunds from Daily Raw Data this month." : "Revenue Sharing refunds summed across selected months."} />
-        <Kpi label="Net Profit / Loss" value={fmt(net)} negative={net < 0} hint={selectedMonths.length === 1 ? "Net income minus company-wide expenses." : "Summed net income minus summed expenses for the period."} />
+        <Kpi
+          label="Net Profit / Loss"
+          value={hasIncompleteExpenses ? 'Incomplete' : fmt(net)}
+          negative={hasIncompleteExpenses || net < 0}
+          hint={hasIncompleteExpenses
+            ? "Incomplete: expenses are missing for one or more selected months, so profit/loss cannot be calculated."
+            : (selectedMonths.length === 1 ? "Net income minus company-wide expenses." : "Summed net income minus summed expenses for the period.")}
+        />
         <Kpi label="Active Chairs" value={data.activeChairs?.toLocaleString() ?? DASH} hint="Chairs at live locations this month." />
         <Kpi
           label="Total Owed"
