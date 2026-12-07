@@ -14,7 +14,7 @@ const RS_VENUE = 0.2;
 const RS_BD = 0.1;
 const NET_HINT = 'Net income after refunds';
 
-// Temporary monthly totals from the Stripe unified payments export (amounts over $150 excluded — those are CW invoices) and Nayax Sales Analysis.
+// Temporary monthly totals from the Stripe unified payments export (amounts over $150 excluded — those are Corporate Wellness invoices) and Nayax Sales Analysis.
 // Replace with live collections once uploads / webhooks are in place.
 const STRIPE_BY_MONTH = {
   '2026-08': { amount: 40, count: 4 },
@@ -78,7 +78,9 @@ export default function Monthly() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [modelFilter, setModelFilter] = useState('All');
-  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [selectedMonths, setSelectedMonths] = useState([new Date().toISOString().slice(0, 7)]);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [periodDatas, setPeriodDatas] = useState([]);
   const [unsigned, setUnsigned] = useState({ cw: 0, rs: 0 });
   const [owedOpen, setOwedOpen] = useState(false);
   const monthOptions = buildMonthOptions();
@@ -94,20 +96,34 @@ export default function Monthly() {
     if (code === 'risk') return router.push('/risk');
   }
 
-  function load(m) {
+  function monthLabel(monthKey) {
+    const [y, m] = monthKey.split('-').map(Number);
+    return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  }
+  async function load(months) {
+    const keys = [...months].sort();
+    if (!keys.length) return;
     setLoading(true); setError('');
-    authedFetch(`/api/monthly?month=${m}`)
-      .then(async (r) => {
+    try {
+      const results = await Promise.all(keys.map(async (k) => {
+        const r = await authedFetch(`/api/monthly?month=${k}`);
         const d = await r.json().catch(() => ({}));
         if (!r.ok || d.error || !Array.isArray(d.locationTable)) {
-          setError(d.error || `Monthly data failed to load (${r.status}).`);
-          setData(null);
-        } else setData(d);
-        setLoading(false);
-      })
-      .catch((e) => { setError(e.message); setData(null); setLoading(false); });
+          throw new Error(d.error || `Failed to load ${k}`);
+        }
+        return { key: k, data: d };
+      }));
+      setPeriodDatas(results);
+      setData(results[results.length - 1].data); // latest selected month as primary
+      setLoading(false);
+    } catch (e) {
+      setError(e.message);
+      setData(null);
+      setPeriodDatas([]);
+      setLoading(false);
+    }
   }
-  useEffect(() => { if (session) load(month); }, [session]); // eslint-disable-line
+  useEffect(() => { if (session && selectedMonths.length) load(selectedMonths); }, [session, selectedMonths]); // eslint-disable-line
   useEffect(() => {
     if (!session) return;
     authedFetch('/api/projects').then((r) => r.json()).then((d) => {
@@ -116,14 +132,39 @@ export default function Monthly() {
       setUnsigned({ cw: count('Corporate Wellness'), rs: count('Revenue Sharing') });
     }).catch(() => {});
   }, [session]);
-  function onMonthChange(e) { setMonth(e.target.value); load(e.target.value); }
+  useEffect(() => {
+    if (!pickerOpen) return;
+    const close = () => setPickerOpen(false);
+    document.addEventListener('click', close);
+    return () => document.removeEventListener('click', close);
+  }, [pickerOpen]);
+  function toggleMonth(value) {
+    setSelectedMonths((prev) => {
+      const next = prev.includes(value) ? prev.filter((m) => m !== value) : [...prev, value];
+      return next.length ? next.sort() : prev; // keep at least one
+    });
+  }
+  function selectRange(count) {
+    const now = new Date().toISOString().slice(0, 7);
+    const opts = monthOptions.slice(0, count).map((o) => o.value).sort();
+    setSelectedMonths(opts);
+    setPickerOpen(false);
+  }
 
   if (loading) return <Layout active="mo" onNavigate={navigate}><p className="muted">Loading monthly overview{ELLIPSIS}</p></Layout>;
   if (error) return <Layout active="mo" onNavigate={navigate}><p className="form-error">{error}</p></Layout>;
   if (!data) return null;
 
-  const totalIncome = data.totalIncome ?? data.totalCashCollected ?? 0;
-  const net = data.netProfitLoss != null ? data.netProfitLoss : (totalIncome - (Number(data.totalExpenses) || 0));
+  const totalIncome = selectedMonths.length === 1
+    ? (data.totalIncome ?? data.totalCashCollected ?? 0)
+    : periodDatas.reduce((s, { data: d }) => s + (d.totalIncome ?? d.totalCashCollected ?? 0), 0);
+  const totalExpenses = selectedMonths.length === 1
+    ? (Number(data.totalExpenses) || 0)
+    : periodDatas.reduce((s, { data: d }) => s + (Number(d.totalExpenses) || 0), 0);
+  const totalRefunds = selectedMonths.length === 1
+    ? (Number(data.totalRefunds) || 0)
+    : periodDatas.reduce((s, { data: d }) => s + (Number(d.totalRefunds) || 0), 0);
+  const net = totalIncome - totalExpenses;
   const HIDDEN_FROM_LOCATION_TABLE = new Set(['lemo wellness', 'lemo inc office1', 'lemo inc office2']);
   const filteredLocations = (data.locationTable || []).filter((l) => {
     const name = String(l.location || '').trim().toLowerCase();
@@ -139,28 +180,91 @@ export default function Monthly() {
   const rsChairsFromTable = (data.locationTable || [])
     .filter((l) => l.model === 'Revenue Sharing' && l.commercial !== false)
     .reduce((s, l) => s + (Number(l.chairs) || 0), 0);
-  const stripe = STRIPE_BY_MONTH[month] || { amount: 0, count: 0 };
-  const nayax = NAYAX_BY_MONTH[month] || { amount: 0, count: 0 };
+  const hasIncompleteExpenses = periodDatas.some(({ data: d }) => !(Number(d.totalExpenses) > 0) && !(d.expenseBreakdown || []).length);
+  const stripe = selectedMonths.length === 1
+    ? (STRIPE_BY_MONTH[selectedMonths[0]] || { amount: 0, count: 0 })
+    : periodDatas.reduce((s, { key }) => {
+        const m = STRIPE_BY_MONTH[key] || { amount: 0, count: 0 };
+        return { amount: s.amount + m.amount, count: s.count + m.count };
+      }, { amount: 0, count: 0 });
+  const nayax = selectedMonths.length === 1
+    ? (NAYAX_BY_MONTH[selectedMonths[0]] || { amount: 0, count: 0 })
+    : periodDatas.reduce((s, { key }) => {
+        const m = NAYAX_BY_MONTH[key] || { amount: 0, count: 0 };
+        return { amount: s.amount + m.amount, count: s.count + m.count };
+      }, { amount: 0, count: 0 });
 
   return (
     <Layout active="mo" onNavigate={navigate}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
         <h1>Monthly Overview</h1>
-        <label className="muted" style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.8rem' }}>
-          Month
-          <select value={month} onChange={onMonthChange}>{monthOptions.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}</select>
-        </label>
+        <div style={{ position: 'relative' }}>
+          <button type="button" onClick={(e) => { e.stopPropagation(); setPickerOpen((o) => !o); }} style={{
+            background: 'var(--warm-white)', border: '1px solid var(--iron)', borderRadius: 6,
+            padding: '6px 12px', fontSize: '0.85rem', cursor: 'pointer', minWidth: 180, textAlign: 'left',
+          }}>
+            {selectedMonths.length === 1
+              ? monthLabel(selectedMonths[0])
+              : selectedMonths.length === 2
+                ? `${monthLabel(selectedMonths[0])} & ${monthLabel(selectedMonths[1])}`
+                : `${selectedMonths.length} months selected`}
+            {' '}▾
+          </button>
+          {pickerOpen && (
+            <div style={{
+              position: 'absolute', right: 0, top: '100%', marginTop: 4, zIndex: 50,
+              background: 'var(--warm-white)', border: '1px solid var(--iron)', borderRadius: 8,
+              boxShadow: '0 4px 16px rgba(0,0,0,0.12)', padding: 8, minWidth: 220, maxHeight: 320, overflowY: 'auto',
+            }} onClick={(e) => e.stopPropagation()}>
+              <div style={{ display: 'flex', gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
+                <button type="button" className="btn btn-ghost" style={{ fontSize: 12, padding: '2px 8px' }} onClick={() => selectRange(1)}>This month</button>
+                <button type="button" className="btn btn-ghost" style={{ fontSize: 12, padding: '2px 8px' }} onClick={() => selectRange(2)}>Last 2</button>
+                <button type="button" className="btn btn-ghost" style={{ fontSize: 12, padding: '2px 8px' }} onClick={() => selectRange(3)}>Last 3</button>
+              </div>
+              {monthOptions.map((m) => (
+                <label key={m.value} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 4px', cursor: 'pointer', fontSize: '0.85rem' }}>
+                  <input type="checkbox" checked={selectedMonths.includes(m.value)} onChange={() => toggleMonth(m.value)} />
+                  {m.label}
+                </label>
+              ))}
+              <div style={{ borderTop: '1px solid var(--iron)', marginTop: 6, paddingTop: 6, textAlign: 'right' }}>
+                <button type="button" className="btn btn-ghost" style={{ fontSize: 12 }} onClick={() => setPickerOpen(false)}>Done</button>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
-      <p className="muted">{data.month} performance {DOT} AR balances as of {data.asOfLabel || data.month}</p>
-      {!(Number(data.totalExpenses) > 0) && !(data.expenseBreakdown || []).length && (
-        <p style={{ color: '#dc2626', marginTop: 0, marginBottom: 16, fontSize: '0.85rem', fontWeight: 400 }}>The Bench expense report has not been uploaded for this month. It is usually added at the end of the month.</p>
+      <p className="muted">{selectedMonths.length === 1 ? data.month : periodDatas.map(({ data: d }) => d.month).join(', ')} performance {DOT} AR balances as of {data.asOfLabel || data.month}</p>
+      {(() => {
+        const missing = periodDatas.filter(({ data: d }) => !(Number(d.totalExpenses) > 0) && !(d.expenseBreakdown || []).length).map(({ data: d }) => d.month);
+        if (missing.length) {
+          return <p style={{ color: '#dc2626', marginTop: 0, marginBottom: 16, fontSize: '0.85rem', fontWeight: 400 }}>The Bench expense report has not been uploaded for {missing.join(', ')}. It is usually added at the end of the month.</p>;
+        }
+        return null;
+      })()}
+      {selectedMonths.length > 1 && (
+        <p className="muted" style={{ marginTop: 0, marginBottom: 16, fontSize: '0.85rem' }}>KPIs and Stripe/Nayax are totals for the selected months. Model cards and Needs Attention / This month's update show the latest selected month.</p>
       )}
 
       <div className="grid-4">
-        <Kpi label="Net Income" value={fmt(totalIncome)} hint="Revenue Sharing net plus Corporate Wellness payments received. This is not the Reporting total, which is Revenue Sharing only." />
-        <Kpi label="Total Expenses" value={fmt(data.totalExpenses)} hint="Company-wide expenses from Financials for this month." />
-        <Kpi label="Refunds" value={fmt(data.totalRefunds)} hint="RS refunds from Daily Raw Data this month." />
-        <Kpi label="Net Profit / Loss" value={fmt(net)} negative={net < 0} hint="Net income minus company-wide expenses." />
+        <Kpi label="Net Income" value={fmt(totalIncome)} hint={selectedMonths.length === 1 ? "Revenue Sharing net plus Corporate Wellness payments received. This is not the Reporting total, which is Revenue Sharing only." : "Summed Revenue Sharing net plus Corporate Wellness payments received across selected months."} />
+        <Kpi
+          label="Total Expenses"
+          value={hasIncompleteExpenses ? 'Incomplete' : fmt(totalExpenses)}
+          negative={hasIncompleteExpenses}
+          hint={hasIncompleteExpenses
+            ? "Incomplete: one or more selected months are missing a Bench expense report."
+            : (selectedMonths.length === 1 ? "Company-wide expenses from Financials for this month." : "Company-wide expenses summed across selected months.")}
+        />
+        <Kpi label="Refunds" value={fmt(totalRefunds)} hint={selectedMonths.length === 1 ? "Revenue Sharing refunds from Daily Raw Data this month." : "Revenue Sharing refunds summed across selected months."} />
+        <Kpi
+          label="Net Profit / Loss"
+          value={hasIncompleteExpenses ? 'Incomplete' : fmt(net)}
+          negative={hasIncompleteExpenses || net < 0}
+          hint={hasIncompleteExpenses
+            ? "Incomplete: expenses are missing for one or more selected months, so profit/loss cannot be calculated."
+            : (selectedMonths.length === 1 ? "Net income minus company-wide expenses." : "Summed net income minus summed expenses for the period.")}
+        />
         <Kpi label="Active Chairs" value={data.activeChairs?.toLocaleString() ?? DASH} hint="Chairs at live locations this month." />
         <Kpi
           label="Total Owed"
@@ -172,7 +276,7 @@ export default function Monthly() {
         />
       </div>
 
-      {month < new Date().toISOString().slice(0, 7) ? (
+      {selectedMonths[selectedMonths.length - 1] < new Date().toISOString().slice(0, 7) ? (
         <div className="card" style={{ borderLeft: '3px solid var(--ember)' }}>
           <h3 style={{ marginTop: 0 }}>This month's update</h3>
           {(() => {
@@ -187,10 +291,10 @@ export default function Monthly() {
             return (
               <>
                 <p style={{ marginTop: 0 }}>{data.month}</p>
-                <Row label="CW Expected Income" value={fmt(cw.income)} />
-                <Row label="CW Income Received" value={fmt(cw.cash)} />
-                <Row label="CW Backpay total" value={<a href="/financials">{fmt(cw.owed)}</a>} />
-                <Row label="RS earned" value={fmt(rs.netIncome)} last />
+                <Row label="Corporate Wellness Expected Income" value={fmt(cw.income)} />
+                <Row label="Corporate Wellness Income Received" value={fmt(cw.cash)} />
+                <Row label="Corporate Wellness Backpay total" value={<a href="/financials">{fmt(cw.owed)}</a>} />
+                <Row label="Revenue Sharing earned" value={fmt(rs.netIncome)} last />
                 <p className="muted" style={{ marginBottom: 0 }}>{[direction, mover, leader, opened].filter(Boolean).join(' ')}</p>
               </>
             );
@@ -212,7 +316,7 @@ export default function Monthly() {
 
       <div className="grid-2">
         {comparison.map((c) => {
-          const closed = month < new Date().toISOString().slice(0, 7);
+          const closed = selectedMonths[selectedMonths.length - 1] < new Date().toISOString().slice(0, 7);
           const isCw = c.model === 'Corporate Wellness';
           const chairs = isCw ? (c.chairs ?? 0) : (c.chairs || c.revenueGeneratingChairs || rsChairsFromTable || 0);
           const installs = c.installs ?? c.activeLocations ?? DASH;
@@ -230,7 +334,7 @@ export default function Monthly() {
                   <Row label="Usage" value={Number(c.usage) || 0} />
                   <Row label="Avg Usage / Chair" value={chairs ? Math.round(Number(c.usage) / chairs) : DASH} />
                   <Row label="Unsigned contracts" value={unsigned.cw} />
-                  <Row label="Total Backpay" value={fmt(c.owed)} title="Unpaid CW fees through this month, not just this month's fee." last />
+                  <Row label="Total Backpay" value={fmt(c.owed)} title="Unpaid Corporate Wellness fees through this month, not just this month's fee." last />
                 </>
               ) : (
                 <>
@@ -311,7 +415,7 @@ export default function Monthly() {
 
       <div className="card">
         <h3 style={{ marginTop: 0 }}>6-Month Financial Trend</h3>
-        <p className="muted" style={{ marginTop: 0 }}>Revenue is RS net + CW payments received. The current month is month-to-date.</p>
+        <p className="muted" style={{ marginTop: 0 }}>Revenue is Revenue Sharing net + Corporate Wellness payments received. The current month is month-to-date.</p>
         <ResponsiveContainer width="100%" height={260}>
           <LineChart data={data.trend || []}>
             <CartesianGrid strokeDasharray="3 3" stroke="var(--iron)" strokeOpacity={0.4} />
