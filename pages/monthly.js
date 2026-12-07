@@ -80,6 +80,7 @@ export default function Monthly() {
   const [modelFilter, setModelFilter] = useState('All');
   const [selectedMonths, setSelectedMonths] = useState([new Date().toISOString().slice(0, 7)]);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerYear, setPickerYear] = useState(new Date().getFullYear());
   const [periodDatas, setPeriodDatas] = useState([]);
   const [unsigned, setUnsigned] = useState({ cw: 0, rs: 0 });
   const [owedOpen, setOwedOpen] = useState(false);
@@ -145,9 +146,9 @@ export default function Monthly() {
     });
   }
   function selectRange(count) {
-    const now = new Date().toISOString().slice(0, 7);
     const opts = monthOptions.slice(0, count).map((o) => o.value).sort();
     setSelectedMonths(opts);
+    if (opts.length) setPickerYear(Number(opts[opts.length - 1].slice(0, 4)));
     setPickerOpen(false);
   }
 
@@ -212,23 +213,46 @@ export default function Monthly() {
           </button>
           {pickerOpen && (
             <div style={{
-              position: 'absolute', right: 0, top: '100%', marginTop: 4, zIndex: 50,
-              background: 'var(--warm-white)', border: '1px solid var(--iron)', borderRadius: 8,
-              boxShadow: '0 4px 16px rgba(0,0,0,0.12)', padding: 8, minWidth: 220, maxHeight: 320, overflowY: 'auto',
+              position: 'absolute', right: 0, top: '100%', marginTop: 6, zIndex: 50,
+              background: '#fff', border: '1px solid #e5e5e5', borderRadius: 12,
+              boxShadow: '0 8px 24px rgba(0,0,0,0.12)', padding: 12, width: 240,
             }} onClick={(e) => e.stopPropagation()}>
-              <div style={{ display: 'flex', gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
-                <button type="button" className="btn btn-ghost" style={{ fontSize: 12, padding: '2px 8px' }} onClick={() => selectRange(1)}>This month</button>
-                <button type="button" className="btn btn-ghost" style={{ fontSize: 12, padding: '2px 8px' }} onClick={() => selectRange(2)}>Last 2</button>
-                <button type="button" className="btn btn-ghost" style={{ fontSize: 12, padding: '2px 8px' }} onClick={() => selectRange(3)}>Last 3</button>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+                <button type="button" onClick={() => setPickerYear((y) => y - 1)} style={{ background: 'none', border: '1px solid #ddd', borderRadius: 6, width: 28, height: 28, cursor: 'pointer' }}>‹</button>
+                <span style={{ fontWeight: 500, fontSize: 14 }}>{pickerYear}</span>
+                <button type="button" onClick={() => setPickerYear((y) => y + 1)} disabled={pickerYear >= new Date().getFullYear()} style={{ background: 'none', border: '1px solid #ddd', borderRadius: 6, width: 28, height: 28, cursor: 'pointer', opacity: pickerYear >= new Date().getFullYear() ? 0.4 : 1 }}>›</button>
               </div>
-              {monthOptions.map((m) => (
-                <label key={m.value} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 4px', cursor: 'pointer', fontSize: '0.85rem' }}>
-                  <input type="checkbox" checked={selectedMonths.includes(m.value)} onChange={() => toggleMonth(m.value)} />
-                  {m.label}
-                </label>
-              ))}
-              <div style={{ borderTop: '1px solid var(--iron)', marginTop: 6, paddingTop: 6, textAlign: 'right' }}>
-                <button type="button" className="btn btn-ghost" style={{ fontSize: 12 }} onClick={() => setPickerOpen(false)}>Done</button>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+                {['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'].map((name, i) => {
+                  const key = `${pickerYear}-${String(i + 1).padStart(2, '0')}`;
+                  const allowed = monthOptions.some((o) => o.value === key);
+                  const selected = selectedMonths.includes(key);
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      disabled={!allowed}
+                      onClick={() => allowed && toggleMonth(key)}
+                      style={{
+                        padding: '8px 0', fontSize: 13, borderRadius: 6, border: '1px solid #e5e5e5',
+                        background: selected ? 'var(--ember)' : '#fff',
+                        color: selected ? '#fff' : allowed ? 'var(--obsidian)' : '#bbb',
+                        cursor: allowed ? 'pointer' : 'default',
+                        fontWeight: selected ? 500 : 400,
+                      }}
+                    >
+                      {name}
+                    </button>
+                  );
+                })}
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, paddingTop: 8, borderTop: '1px solid #eee' }}>
+                <div style={{ display: 'flex', gap: 4 }}>
+                  <button type="button" className="btn btn-ghost" style={{ fontSize: 11, padding: '2px 6px' }} onClick={() => selectRange(1)}>Now</button>
+                  <button type="button" className="btn btn-ghost" style={{ fontSize: 11, padding: '2px 6px' }} onClick={() => selectRange(2)}>2</button>
+                  <button type="button" className="btn btn-ghost" style={{ fontSize: 11, padding: '2px 6px' }} onClick={() => selectRange(3)}>3</button>
+                </div>
+                <button type="button" onClick={() => setPickerOpen(false)} style={{ background: 'var(--ember)', color: '#fff', border: 'none', borderRadius: 6, padding: '6px 16px', fontSize: 13, cursor: 'pointer' }}>OK</button>
               </div>
             </div>
           )}
