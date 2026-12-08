@@ -60,7 +60,7 @@ export default function Layout({ active, onNavigate, children }) {
     if (n.code === 'reporting') return canSeeReporting(session);
     if (n.code === 'timeoff') return canSeeTimeOff(session);
     if (n.code === 'monthly-reporting') {
-      return session.tabs === 'all' || session.tabs.includes('monthly-reporting') || session.tabs.includes('mo');
+      return session.tabs === 'all' || session.tabs.includes('monthly-reporting');
     }
     return session.tabs === 'all' || session.tabs.includes(n.code);
   });
@@ -72,7 +72,7 @@ export default function Layout({ active, onNavigate, children }) {
       : active === 'timeoff'
         ? canSeeTimeOff(session)
         : active === 'monthly-reporting' || active === 'contracts'
-          ? (session.tabs === 'all' || session.tabs.includes('monthly-reporting') || session.tabs.includes('mo') || session.tabs.includes('contracts'))
+          ? (session.tabs === 'all' || session.tabs.includes('monthly-reporting'))
           : (session.tabs === 'all' || session.tabs.includes(active))
   ));
 

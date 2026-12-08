@@ -150,8 +150,10 @@ function cwBalance(name, data, monthKey, allIncome) {
   };
 }
 
-export default withAuth(async (req, res) => {
+export default withAuth(async (req, res, session) => {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed.' });
+  const canMonthly = session.role === 'Admin' || session.tabs === 'all' || (Array.isArray(session.tabs) && (session.tabs.includes('mo') || session.tabs.includes('monthly-reporting')));
+  if (!canMonthly) return res.status(403).json({ error: 'You do not have access to this section.' });
   try {
   const monthKey = req.query.month || new Date().toISOString().slice(0, 7);
   const [projectsSnap, expensesSnap, incomeSnap, financialsSnap, dailySnap] = await Promise.all([
@@ -420,4 +422,4 @@ export default withAuth(async (req, res) => {
     console.error('monthly api', err);
     res.status(500).json({ error: err.message || 'Monthly API failed.' });
   }
-}, { tab: 'mo' });
+});

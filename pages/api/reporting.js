@@ -10,7 +10,7 @@ export default withAuth(async (req, res, session) => {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed.' });
   const tabs = session.tabs;
   const allowed = session.role === 'Admin' || tabs === 'all'
-    || (Array.isArray(tabs) && (tabs.includes('daily') || tabs.includes('usage') || tabs.includes('reporting') || tabs.includes('mo') || tabs.includes('monthly-reporting')));
+    || (Array.isArray(tabs) && (tabs.includes('daily') || tabs.includes('usage') || tabs.includes('reporting') || tabs.includes('monthly-reporting')));
   if (!allowed) return res.status(403).json({ error: 'You do not have access to this section.' });
 
   const view = String(req.query.view || 'daily') === 'monthly' ? 'monthly' : 'daily';
