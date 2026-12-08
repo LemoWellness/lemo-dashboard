@@ -53,6 +53,7 @@ export default function MonthlyReporting() {
   const [pickerYear, setPickerYear] = useState(new Date().getFullYear());
   const [periodDatas, setPeriodDatas] = useState([]);
   const [unsigned, setUnsigned] = useState(0);
+  const [venueRows, setVenueRows] = useState([]);
   const monthOptions = buildMonthOptions();
 
   function navigate(code) {
@@ -81,6 +82,32 @@ export default function MonthlyReporting() {
         return { key: k, data: d };
       }));
       setPeriodDatas(results);
+      const venueResults = await Promise.all(keys.map(async (k) => {
+        const r = await authedFetch(`/api/reporting?view=monthly&month=${k}`);
+        const d = await r.json().catch(() => ({}));
+        return d.venueTable || [];
+      }));
+      const byVenue = {};
+      venueResults.forEach((rows) => {
+        rows.forEach((v) => {
+          if (!byVenue[v.venue]) byVenue[v.venue] = { venue: v.venue, model: v.model, chairs: v.chairs, orders: 0, gross: 0, refunds: 0, netIncome: 0, avgVisitorsSum: 0, months: 0 };
+          const row = byVenue[v.venue];
+          row.orders += Number(v.orders) || 0;
+          row.gross += Number(v.gross) || 0;
+          row.refunds += Number(v.refunds) || 0;
+          row.netIncome += Number(v.netIncome) || 0;
+          row.avgVisitorsSum += Number(v.avgVisitors) || 0;
+          row.months += 1;
+          if (v.chairs != null) row.chairs = v.chairs;
+          if (v.model) row.model = v.model;
+        });
+      });
+      const combined = Object.values(byVenue).map((v) => ({
+        ...v,
+        avgPerChair: v.chairs ? v.orders / v.chairs : null,
+        avgVisitors: v.months ? v.avgVisitorsSum / v.months : 0,
+      })).sort((a, b) => b.orders - a.orders);
+      setVenueRows(combined);
       setLoading(false);
     } catch (e) {
       setError(e.message);
@@ -238,48 +265,148 @@ export default function MonthlyReporting() {
         </div>
       </div>
 
-      <div className="grid-2">
-        <div className="card" style={{ marginBottom: 0 }}>
-          <h3 style={{ marginTop: 0 }}>Deployments</h3>
-          <p className="muted" style={{ marginTop: -6, fontSize: 12 }}>As of {asOf}</p>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr><th>Business model</th><th>Installs</th><th>Active chairs</th></tr>
-              </thead>
-              <tbody>
-                <tr style={{ background: '#FAF7F4' }}><td><strong>Total</strong></td><td><strong>{cwInstalls + rsInstalls}</strong></td><td><strong>{cwChairs + rsChairs}</strong></td></tr>
-                <tr><td>Corporate Wellness</td><td>{cwInstalls}</td><td>{cwChairs}</td></tr>
-                <tr><td>Revenue Sharing</td><td>{rsInstalls}</td><td>{rsChairs}</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-        <div className="card" style={{ marginBottom: 0 }}>
-          <h3 style={{ marginTop: 0 }}>Needs attention</h3>
-          {alerts.length === 0 && unsigned === 0 && <p className="muted">Nothing flagged for the latest selected month.</p>}
-          {alerts.map((item) => (
-            <div key={item.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--warm-white)' }}>
-              <div style={{ fontWeight: 500, fontSize: '0.9rem' }}>{item.title}</div>
-              <div className="muted" style={{ fontSize: 13 }}>{item.action}</div>
-            </div>
-          ))}
-          {unsigned > 0 && (
-            <div style={{ padding: '8px 0' }}>
-              <div style={{ fontWeight: 500, fontSize: '0.9rem' }}>{unsigned} unsigned contract{unsigned === 1 ? '' : 's'}</div>
-            </div>
-          )}
-          <a href="/contracts" style={{ color: 'var(--ember)', fontSize: '0.85rem' }}>View signed contracts</a>
+      <VenuePerformanceTable rows={venueRows} multi={multi} />
+      <RsPayoutsTable rows={venueRows} />
+
+      <div className="card" style={{ marginBottom: 16 }}>
+        <h3 style={{ marginTop: 0 }}>Deployments</h3>
+        <p className="muted" style={{ marginTop: -6, fontSize: 12 }}>As of {asOf}</p>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Business model</th><th>Installs</th><th>Active chairs</th></tr>
+            </thead>
+            <tbody>
+              <tr style={{ background: '#FAF7F4' }}><td><strong>Total</strong></td><td><strong>{cwInstalls + rsInstalls}</strong></td><td><strong>{cwChairs + rsChairs}</strong></td></tr>
+              <tr><td>Corporate Wellness</td><td>{cwInstalls}</td><td>{cwChairs}</td></tr>
+              <tr><td>Revenue Sharing</td><td>{rsInstalls}</td><td>{rsChairs}</td></tr>
+            </tbody>
+          </table>
         </div>
       </div>
 
-      <div className="card" style={{ marginTop: 16, display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: '0.85rem' }}>
-        <a href="/monthly">Monthly comparison</a>
-        <a href="/financials">Expense breakdown</a>
-        <a href="/reporting">Revenue Sharing payouts</a>
-        <a href="/reporting">Usage reporting</a>
+      <div className="card">
+        <h3 style={{ marginTop: 0 }}>Needs attention</h3>
+        {alerts.length === 0 && unsigned === 0 && <p className="muted">Nothing flagged for the latest selected month.</p>}
+        {alerts.map((item) => (
+          <div key={item.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--warm-white)' }}>
+            <div style={{ fontWeight: 500, fontSize: '0.9rem' }}>{item.title}</div>
+            <div className="muted" style={{ fontSize: 13 }}>{item.action}</div>
+          </div>
+        ))}
+        {unsigned > 0 && (
+          <div style={{ padding: '8px 0' }}>
+            <div style={{ fontWeight: 500, fontSize: '0.9rem' }}>{unsigned} unsigned contract{unsigned === 1 ? '' : 's'}</div>
+          </div>
+        )}
+        <a href="/contracts" style={{ color: 'var(--ember)', fontSize: '0.85rem' }}>View signed contracts</a>
       </div>
     </Layout>
+  );
+}
+
+
+function VenuePerformanceTable({ rows, multi }) {
+  return (
+    <div className="card">
+      <h3 style={{ marginTop: 0 }}>Venue performance{multi ? ' — selected months' : ' — selected month'} (ranked by Usage)</h3>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Venue</th>
+              <th>Chairs</th>
+              <th>Usage</th>
+              <th>Avg / chair</th>
+              <th>Avg # of Visitors</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((v) => (
+              <tr key={v.venue}>
+                <td><a href={`/?location=${encodeURIComponent(v.venue)}`}>{v.venue}</a></td>
+                <td>{v.chairs != null ? v.chairs : '-'}</td>
+                <td>{Math.round(v.orders || 0).toLocaleString()}</td>
+                <td>{v.avgPerChair != null ? Math.round(v.avgPerChair * 10) / 10 : '-'}</td>
+                <td>{Math.round((v.avgVisitors || 0) * 10) / 10}</td>
+              </tr>
+            ))}
+            {rows.length === 0 && <tr><td colSpan={5} className="muted">No venue activity for the selected months</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function rsSplit(net) {
+  const total = Math.round(Number(net) || 0);
+  const venue = Math.round(total * 0.2);
+  const bd = Math.round(total * 0.1);
+  return { total, lemo: total - venue - bd, venue, bd };
+}
+
+function RsPayoutsTable({ rows }) {
+  const rs = (rows || []).filter((r) => r.model === 'Revenue Sharing');
+  const money = (row) => {
+    const gross = Number(row.gross) || 0;
+    const refunds = Number(row.refunds) || 0;
+    const net = Number(row.netIncome) || (gross - refunds);
+    const split = rsSplit(net);
+    return { gross, refunds, net: split.total, lemo: split.lemo, venue: split.venue, bd: split.bd };
+  };
+  const tot = rs.reduce((s, row) => {
+    const m = money(row);
+    return { gross: s.gross + m.gross, refunds: s.refunds + m.refunds, net: s.net + m.net, lemo: s.lemo + m.lemo, venue: s.venue + m.venue, bd: s.bd + m.bd };
+  }, { gross: 0, refunds: 0, net: 0, lemo: 0, venue: 0, bd: 0 });
+  return (
+    <div className="card">
+      <h3 style={{ marginTop: 0 }}>Revenue Sharing venue payouts</h3>
+      <p className="muted" style={{ marginTop: -6 }}>70 / 20 / 10 of Revenue Sharing net after refunds. Corporate Wellness sites are not included.</p>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Venue</th>
+              <th>Gross</th>
+              <th>Refunds</th>
+              <th>Net</th>
+              <th>LEMO</th>
+              <th>Venue payout</th>
+              <th>BD payout</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rs.map((v) => {
+              const m = money(v);
+              return (
+                <tr key={v.venue}>
+                  <td>{v.venue}</td>
+                  <td>{fmt(m.gross)}</td>
+                  <td>{fmt(m.refunds)}</td>
+                  <td>{fmt(m.net)}</td>
+                  <td>{fmt(m.lemo)}</td>
+                  <td>{fmt(m.venue)}</td>
+                  <td>{fmt(m.bd)}</td>
+                </tr>
+              );
+            })}
+            {rs.length > 0 && (
+              <tr>
+                <td><strong>TOTAL</strong></td>
+                <td><strong>{fmt(tot.gross)}</strong></td>
+                <td><strong>{fmt(tot.refunds)}</strong></td>
+                <td><strong>{fmt(tot.net)}</strong></td>
+                <td><strong>{fmt(tot.lemo)}</strong></td>
+                <td><strong>{fmt(tot.venue)}</strong></td>
+                <td><strong>{fmt(tot.bd)}</strong></td>
+              </tr>
+            )}
+            {rs.length === 0 && <tr><td colSpan={7} className="muted">No Revenue Sharing venues for the selected months</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }
 
