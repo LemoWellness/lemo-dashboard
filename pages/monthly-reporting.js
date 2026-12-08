@@ -252,6 +252,41 @@ export default function MonthlyReporting() {
       )}
 
       <div className="grid-2" style={{ marginBottom: 16 }}>
+      <div className="card" style={{ marginBottom: 0 }}>
+        <h3 style={{ marginTop: 0 }}>Deployments</h3>
+        <p className="muted" style={{ marginTop: -6, fontSize: 12 }}>As of {asOf}</p>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Business model</th><th>Installs</th><th>Active chairs</th></tr>
+            </thead>
+            <tbody>
+              <tr style={{ background: '#FAF7F4' }}><td><strong>Total</strong></td><td><strong>{cwInstalls + rsInstalls}</strong></td><td><strong>{cwChairs + rsChairs}</strong></td></tr>
+              <tr><td>Corporate Wellness</td><td>{cwInstalls}</td><td>{cwChairs}</td></tr>
+              <tr><td>Revenue Sharing</td><td>{rsInstalls}</td><td>{rsChairs}</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div className="card" style={{ marginBottom: 0 }}>
+        <h3 style={{ marginTop: 0 }}>Needs attention</h3>
+        {alerts.length === 0 && unsigned === 0 && <p className="muted">Nothing flagged for the latest selected month.</p>}
+        {alerts.map((item) => (
+          <div key={item.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--warm-white)' }}>
+            <div style={{ fontWeight: 500, fontSize: '0.9rem' }}>{item.title}</div>
+            <div className="muted" style={{ fontSize: 13 }}>{item.action}</div>
+          </div>
+        ))}
+        {unsigned > 0 && (
+          <div style={{ padding: '8px 0' }}>
+            <div style={{ fontWeight: 500, fontSize: '0.9rem' }}>{unsigned} unsigned contract{unsigned === 1 ? '' : 's'}</div>
+          </div>
+        )}
+        <a href="/contracts" style={{ color: 'var(--ember)', fontSize: '0.85rem' }}>View signed contracts</a>
+      </div>
+      </div>
+
+      <div className="grid-2" style={{ marginBottom: 16 }}>
         <div className="card" style={{ marginBottom: 0 }}>
           <h3 style={{ marginTop: 0 }}>Corporate Wellness collections</h3>
           <Row label="Expected this month" value={fmt(cwExpected)} />
@@ -268,23 +303,6 @@ export default function MonthlyReporting() {
 
       <VenuePerformanceTable rows={venueRows} multi={multi} />
       <RsPayoutsTable rows={venueRows} />
-
-      <div className="card" style={{ marginBottom: 16 }}>
-        <h3 style={{ marginTop: 0 }}>Deployments</h3>
-        <p className="muted" style={{ marginTop: -6, fontSize: 12 }}>As of {asOf}</p>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr><th>Business model</th><th>Installs</th><th>Active chairs</th></tr>
-            </thead>
-            <tbody>
-              <tr style={{ background: '#FAF7F4' }}><td><strong>Total</strong></td><td><strong>{cwInstalls + rsInstalls}</strong></td><td><strong>{cwChairs + rsChairs}</strong></td></tr>
-              <tr><td>Corporate Wellness</td><td>{cwInstalls}</td><td>{cwChairs}</td></tr>
-              <tr><td>Revenue Sharing</td><td>{rsInstalls}</td><td>{rsChairs}</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
 
       {owedOpen && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(12,10,9,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100, padding: 16 }} onClick={() => setOwedOpen(false)}>
@@ -326,22 +344,6 @@ export default function MonthlyReporting() {
         </div>
       )}
 
-      <div className="card">
-        <h3 style={{ marginTop: 0 }}>Needs attention</h3>
-        {alerts.length === 0 && unsigned === 0 && <p className="muted">Nothing flagged for the latest selected month.</p>}
-        {alerts.map((item) => (
-          <div key={item.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--warm-white)' }}>
-            <div style={{ fontWeight: 500, fontSize: '0.9rem' }}>{item.title}</div>
-            <div className="muted" style={{ fontSize: 13 }}>{item.action}</div>
-          </div>
-        ))}
-        {unsigned > 0 && (
-          <div style={{ padding: '8px 0' }}>
-            <div style={{ fontWeight: 500, fontSize: '0.9rem' }}>{unsigned} unsigned contract{unsigned === 1 ? '' : 's'}</div>
-          </div>
-        )}
-        <a href="/contracts" style={{ color: 'var(--ember)', fontSize: '0.85rem' }}>View signed contracts</a>
-      </div>
     </Layout>
   );
 }
