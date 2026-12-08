@@ -1,4 +1,29 @@
-export default function AccountChrome({ selected, isAdmin, onBack, onEdit, onNote, onIncome, onExpense }) {
+import { useRef, useState } from 'react';
+import { authedFetch } from '../lib/firebaseClient';
+export default function AccountChrome({ selected, isAdmin, contracts = [], onContractsChange, onBack, onEdit, onNote, onIncome, onExpense }) {
+  const fileRef = useRef(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
+
+  async function onFile(e) {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploading(true); setUploadError('');
+    try {
+      const body = new FormData();
+      body.append('file', file);
+      body.append('account', selected.name);
+      const r = await authedFetch('/api/contracts', { method: 'POST', body });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Upload failed.');
+      if (onContractsChange) onContractsChange();
+    } catch (err) {
+      setUploadError(err.message);
+    } finally {
+      setUploading(false);
+    }
+  }
   return (
     <>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 16 }}>
@@ -42,6 +67,19 @@ export default function AccountChrome({ selected, isAdmin, onBack, onEdit, onNot
             <div className="muted">{selected.bdConsultantEmail}</div>
             <div className="muted" style={{ fontSize: '0.7rem', textTransform: 'uppercase', marginTop: 12 }}>Chairs</div>
             <div>{selected.numberOfChairs != null && selected.numberOfChairs !== '' ? selected.numberOfChairs : '-'}</div>
+            <div className="muted" style={{ fontSize: '0.7rem', textTransform: 'uppercase', marginTop: 12 }}>Contract</div>
+            {contracts.length > 0 ? (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                {contracts.map((c) => (
+                  <a key={c.id} href={c.url || '#'} target="_blank" rel="noreferrer" style={{ fontSize: 13, color: 'var(--ember)' }}>View</a>
+                ))}
+                <button type="button" className="btn btn-ghost" style={{ fontSize: 12, padding: '4px 10px' }} onClick={() => fileRef.current && fileRef.current.click()} disabled={uploading}>{uploading ? 'Uploading…' : 'Upload'}</button>
+              </div>
+            ) : (
+              <button type="button" className="btn btn-ghost" style={{ fontSize: 12, padding: '4px 10px', marginTop: 4 }} onClick={() => fileRef.current && fileRef.current.click()} disabled={uploading}>{uploading ? 'Uploading…' : 'Upload'}</button>
+            )}
+            <input ref={fileRef} type="file" accept=".pdf,.png,.jpg,.jpeg" onChange={onFile} style={{ display: 'none' }} />
+            {uploadError && <div className="form-error" style={{ fontSize: 12, marginTop: 4 }}>{uploadError}</div>}
           </div>
         </div>
       </div>
