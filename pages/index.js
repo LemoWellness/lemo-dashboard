@@ -51,6 +51,7 @@ export default function Home() {
   const [notes, setNotes] = useState([]);
   const [payouts, setPayouts] = useState([]);
   const [contracts, setContracts] = useState([]);
+  const [owed, setOwed] = useState(null);
   const [loading, setLoading] = useState(true);
   const [modelFilter, setModelFilter] = useState('All');
   const [stateFilter, setStateFilter] = useState('All');
@@ -100,6 +101,11 @@ export default function Home() {
     authedFetch(`/api/account-usage?location=${encodeURIComponent(name)}`).then((r) => r.json()).then((d) => setDailyMoney(d)).catch(() => setDailyMoney(null));
     authedFetch(`/api/payouts?location=${encodeURIComponent(name)}`).then((r) => r.json()).then((d) => setPayouts(d.payouts || [])).catch(() => setPayouts([]));
     authedFetch('/api/contracts').then((r) => r.json()).then((d) => setContracts((d.contracts || []).filter((c) => c.account === name))).catch(() => setContracts([]));
+    const month = new Date().toISOString().slice(0, 7);
+    authedFetch(`/api/monthly?month=${month}`).then((r) => r.json()).then((d) => {
+      const row = (d.outstandingPayments || []).find((p) => p.location === name);
+      setOwed(row ? Number(row.balanceOwed) || 0 : 0);
+    }).catch(() => setOwed(null));
   }
   useEffect(() => { if (session && selectedName) loadDetail(selectedName); }, [session, selectedName]);
   useEffect(() => {
@@ -318,7 +324,7 @@ export default function Home() {
       ) : (
         <div>
           <AccountChrome selected={selected} isAdmin={isAdmin} contracts={contracts} onContractsChange={() => { if (selectedName) authedFetch('/api/contracts').then((r) => r.json()).then((d) => setContracts((d.contracts || []).filter((c) => c.account === selectedName))); }} onBack={() => setSelectedName(null)} onEdit={openEditAccount} onNote={openNoteModal} onIncome={openIncomeModal} onExpense={openExpenseModal} />
-          {metrics && (<><div className="grid-4">{selected.businessModel === 'Revenue Sharing' ? (<><Kpi label="Gross Revenue" value={fmt(metrics.dailyGross)} hint="All-time Total Amount from Daily Raw Data, before refunds." /><Kpi label="Refunds" value={fmt(metrics.dailyRefunds)} hint="All-time refunds from Daily Raw Data." /><Kpi label="Net Income" value={fmt(metrics.dailyNet)} hint="All-time net after refunds from Daily Raw Data." /></>) : (<><Kpi label="Monthly Fee" value={fmt(metrics.currentMonthlyRevenue)} /><Kpi label="Total Income" value={fmt(metrics.totalLemoIncome)} /></>)}<Kpi label="Total expenses" value={fmt(metrics.totalExpenses)} /><Kpi label="Net profit / loss" value={fmt(metrics.netProfitLoss)} negative={metrics.netProfitLoss < 0} hint={selected.businessModel === 'Revenue Sharing' ? "LEMO's 70% of all-time net minus this account's expenses." : ''} /></div>
+          {metrics && (<><div className="grid-4">{selected.businessModel === 'Revenue Sharing' ? (<><Kpi label="Gross Revenue" value={fmt(metrics.dailyGross)} hint="All-time Total Amount from Daily Raw Data, before refunds." /><Kpi label="Refunds" value={fmt(metrics.dailyRefunds)} hint="All-time refunds from Daily Raw Data." /><Kpi label="Net Income" value={fmt(metrics.dailyNet)} hint="All-time net after refunds from Daily Raw Data." /></>) : (<><Kpi label="Monthly Fee" value={fmt(metrics.currentMonthlyRevenue)} /><Kpi label="Total Income" value={fmt(metrics.totalLemoIncome)} /><Kpi label="Owed" value={fmt(owed)} negative={owed > 0} hint="Unpaid Corporate Wellness fees as of this month." /></>)}<Kpi label="Total expenses" value={fmt(metrics.totalExpenses)} /><Kpi label="Net profit / loss" value={fmt(metrics.netProfitLoss)} negative={metrics.netProfitLoss < 0} hint={selected.businessModel === 'Revenue Sharing' ? "LEMO's 70% of all-time net minus this account's expenses." : ''} /></div>
           <div className="grid-3">
             <div className="card" title={selected.businessModel === 'Revenue Sharing' ? "ROI uses LEMO's 70% share of net session income versus this account's expenses. Not gross. Not venue/BD share." : ''}><h3 style={{ marginTop: 0 }}>ROI progress{selected.businessModel === 'Revenue Sharing' ? <Hint text="ROI uses LEMO's 70% share of net session income versus this account's expenses. Not gross. Not venue/BD share." /> : null}</h3>
               <div style={{ background: 'var(--warm-white)', border: '1px solid var(--iron)', borderRadius: 99, height: 10, overflow: 'hidden', marginBottom: 10 }}><div style={{ background: 'var(--ember)', height: '100%', width: `${(metrics.roiProgress || 0) * 100}%` }} /></div>
