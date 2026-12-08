@@ -51,6 +51,7 @@ export default function MonthlyReporting() {
   const [selectedMonths, setSelectedMonths] = useState([new Date().toISOString().slice(0, 7)]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerYear, setPickerYear] = useState(new Date().getFullYear());
+  const [multiMode, setMultiMode] = useState(false);
   const [periodDatas, setPeriodDatas] = useState([]);
   const [unsigned, setUnsigned] = useState(0);
   const [venueRows, setVenueRows] = useState([]);
@@ -133,6 +134,11 @@ export default function MonthlyReporting() {
   }, [pickerOpen]);
 
   function toggleMonth(value) {
+    if (!multiMode) {
+      setSelectedMonths([value]);
+      setPickerOpen(false);
+      return;
+    }
     setSelectedMonths((prev) => {
       const next = prev.includes(value) ? prev.filter((m) => m !== value) : [...prev, value];
       return next.length ? next.sort() : prev;
@@ -197,13 +203,13 @@ export default function MonthlyReporting() {
             background: 'var(--warm-white)', border: '1px solid var(--iron)', borderRadius: 6,
             padding: '6px 12px', fontSize: '0.85rem', cursor: 'pointer', minWidth: 160, textAlign: 'left',
           }}>
-            {selectedMonths.length === 1 ? monthLabel(selectedMonths[0]) : `${selectedMonths.length} months`} ▾
+            {selectedMonths.length === 1 ? monthLabel(selectedMonths[0]) : selectedMonths.map(monthLabel).join(', ')} ▾
           </button>
           {pickerOpen && (
             <div style={{
               position: 'absolute', right: 0, top: '100%', marginTop: 6, zIndex: 50,
               background: '#fff', border: '1px solid #e5e5e5', borderRadius: 12,
-              boxShadow: '0 8px 24px rgba(0,0,0,0.12)', padding: 12, width: 240,
+              boxShadow: '0 8px 24px rgba(0,0,0,0.12)', padding: 12, width: 260,
             }} onClick={(e) => e.stopPropagation()}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
                 <button type="button" onClick={() => setPickerYear((y) => y - 1)} style={{ background: 'none', border: '1px solid #ddd', borderRadius: 6, width: 28, height: 28, cursor: 'pointer' }}>‹</button>
@@ -225,11 +231,24 @@ export default function MonthlyReporting() {
                   );
                 })}
               </div>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 10, fontSize: 12, cursor: 'pointer' }}>
+                <input type="checkbox" checked={multiMode} onChange={(e) => setMultiMode(e.target.checked)} />
+                Select multiple months
+              </label>
+              {multiMode && selectedMonths.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 8 }}>
+                  {selectedMonths.map((m) => (
+                    <button key={m} type="button" onClick={() => setSelectedMonths((prev) => prev.length > 1 ? prev.filter((x) => x !== m) : prev)} style={{ fontSize: 11, padding: '2px 8px', borderRadius: 99, border: '1px solid var(--ember)', background: '#FFF4ED', color: 'var(--ember)', cursor: 'pointer' }}>
+                      {monthLabel(m)} ×
+                    </button>
+                  ))}
+                </div>
+              )}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, paddingTop: 8, borderTop: '1px solid #eee' }}>
                 <div style={{ display: 'flex', gap: 4 }}>
                   <button type="button" className="btn btn-ghost" style={{ fontSize: 11, padding: '2px 6px' }} onClick={() => selectRange(1)}>Now</button>
-                  <button type="button" className="btn btn-ghost" style={{ fontSize: 11, padding: '2px 6px' }} onClick={() => selectRange(2)}>2</button>
-                  <button type="button" className="btn btn-ghost" style={{ fontSize: 11, padding: '2px 6px' }} onClick={() => selectRange(3)}>3</button>
+                  <button type="button" className="btn btn-ghost" style={{ fontSize: 11, padding: '2px 6px' }} onClick={() => { setMultiMode(true); selectRange(2); }}>2</button>
+                  <button type="button" className="btn btn-ghost" style={{ fontSize: 11, padding: '2px 6px' }} onClick={() => { setMultiMode(true); selectRange(3); }}>3</button>
                 </div>
                 <button type="button" onClick={() => setPickerOpen(false)} style={{ background: 'var(--ember)', color: '#fff', border: 'none', borderRadius: 6, padding: '6px 16px', fontSize: 13, cursor: 'pointer' }}>OK</button>
               </div>
