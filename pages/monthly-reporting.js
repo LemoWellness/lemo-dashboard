@@ -282,7 +282,7 @@ export default function MonthlyReporting() {
             <div style={{ fontWeight: 500, fontSize: '0.9rem' }}>{unsigned} unsigned contract{unsigned === 1 ? '' : 's'}</div>
           </div>
         )}
-        <a href="/contracts" style={{ color: 'var(--ember)', fontSize: '0.85rem' }}>View signed contracts</a>
+        <a href="/" style={{ color: 'var(--ember)', fontSize: '0.85rem' }}>View signed contracts</a>
       </div>
       </div>
 
