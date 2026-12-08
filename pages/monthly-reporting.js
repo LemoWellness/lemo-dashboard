@@ -54,6 +54,7 @@ export default function MonthlyReporting() {
   const [periodDatas, setPeriodDatas] = useState([]);
   const [unsigned, setUnsigned] = useState(0);
   const [venueRows, setVenueRows] = useState([]);
+  const [owedOpen, setOwedOpen] = useState(false);
   const monthOptions = buildMonthOptions();
 
   function navigate(code) {
@@ -241,7 +242,7 @@ export default function MonthlyReporting() {
         <Kpi label="Payments received" value={fmt(paymentsReceived)} sub={<a href="#channels">View by channel</a>} hint="Revenue Sharing net plus Corporate Wellness payments received." />
         <Kpi label="Expenses" value={incomplete ? 'Pending' : fmt(totalExpenses)} pending={incomplete} hint={incomplete ? 'One or more selected months are missing a Bench expense report.' : 'Company-wide expenses from Financials.'} />
         <Kpi label="Profit / Loss" value={incomplete ? 'Pending' : fmt(net)} pending={incomplete} negative={!incomplete && net < 0} hint={incomplete ? 'Cannot calculate while expenses are incomplete.' : 'Payments received minus expenses.'} />
-        <Kpi label="Outstanding" value={fmt(outstanding)} negative={outstanding > 0} hint={`Unpaid Corporate Wellness fees as of ${asOf}.`} />
+        <Kpi label="Outstanding" value={fmt(outstanding)} negative={outstanding > 0} hint={`Unpaid Corporate Wellness fees as of ${asOf}.`} onClick={() => setOwedOpen(true)} />
       </div>
 
       {missing.length > 0 && (
@@ -255,7 +256,7 @@ export default function MonthlyReporting() {
           <h3 style={{ marginTop: 0 }}>Corporate Wellness collections</h3>
           <Row label="Expected this month" value={fmt(cwExpected)} />
           <Row label="Received this month" value={fmt(cwReceived)} />
-          <Row label="Total outstanding" value={fmt(outstanding)} last />
+          <Row label="Total outstanding" value={fmt(outstanding)} last onClick={() => setOwedOpen(true)} />
         </div>
         <div className="card" id="channels" style={{ marginBottom: 0 }}>
           <h3 style={{ marginTop: 0 }}>Payments by channel</h3>
@@ -284,6 +285,46 @@ export default function MonthlyReporting() {
           </table>
         </div>
       </div>
+
+      {owedOpen && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(12,10,9,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100, padding: 16 }} onClick={() => setOwedOpen(false)}>
+          <div className="card" onClick={(e) => e.stopPropagation()} style={{ background: 'var(--warm-white)', width: '100%', maxWidth: 640, margin: 0, maxHeight: '80vh', overflow: 'auto' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <h3 style={{ margin: 0 }}>Who owes</h3>
+              <button type="button" className="btn btn-ghost" onClick={() => setOwedOpen(false)}>Close</button>
+            </div>
+            {(latest.outstandingPayments || []).length === 0 ? (
+              <p className="muted">No accounts owe a balance.</p>
+            ) : (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Location</th>
+                      <th>Chairs</th>
+                      <th>Months owed</th>
+                      <th>Amount owed</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(latest.outstandingPayments || []).map((row) => (
+                      <tr key={row.location}>
+                        <td><a href={`/?location=${encodeURIComponent(row.location)}`}>{row.location}</a></td>
+                        <td>{row.chairs || '-'}</td>
+                        <td>{row.monthsOwed}</td>
+                        <td>{fmt(row.balanceOwed)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <p className="muted" style={{ marginTop: 12, marginBottom: 0, fontSize: '0.8rem' }}>
+              Total: {fmt(outstanding)} · Unpaid Corporate Wellness fees as of {asOf}.
+            </p>
+          </div>
+        </div>
+      )}
 
       <div className="card">
         <h3 style={{ marginTop: 0 }}>Needs attention</h3>
@@ -410,9 +451,9 @@ function RsPayoutsTable({ rows }) {
   );
 }
 
-function Kpi({ label, value, sub, hint, pending, negative }) {
+function Kpi({ label, value, sub, hint, pending, negative, onClick }) {
   return (
-    <div className="card" style={{ marginBottom: 0 }} title={hint || ''}>
+    <div className="card" style={{ marginBottom: 0, cursor: onClick ? 'pointer' : 'default' }} title={hint || ''} onClick={onClick}>
       <div className="muted" style={{ fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 8 }}>{label}</div>
       <div style={{ fontFamily: "'Lora', serif", fontSize: '1.5rem', color: pending ? 'var(--ash)' : negative ? 'var(--ember-muted)' : 'var(--obsidian)' }}>{value}</div>
       {sub ? <div style={{ marginTop: 4, fontSize: 12 }}>{sub}</div> : null}
@@ -420,10 +461,10 @@ function Kpi({ label, value, sub, hint, pending, negative }) {
   );
 }
 
-function Row({ label, value, last }) {
+function Row({ label, value, last, onClick }) {
   return (
-    <div className="muted" style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', marginBottom: last ? 0 : 6, paddingBottom: last ? 0 : 6, borderBottom: last ? 'none' : '1px solid #eee' }}>
-      <span>{label}</span><span style={{ color: 'var(--obsidian)' }}>{value}</span>
+    <div className="muted" style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', marginBottom: last ? 0 : 6, paddingBottom: last ? 0 : 6, borderBottom: last ? 'none' : '1px solid #eee', cursor: onClick ? 'pointer' : 'default' }} onClick={onClick}>
+      <span>{label}</span><span style={{ color: onClick ? 'var(--ember)' : 'var(--obsidian)', textDecoration: onClick ? 'underline' : 'none' }}>{value}</span>
     </div>
   );
 }
