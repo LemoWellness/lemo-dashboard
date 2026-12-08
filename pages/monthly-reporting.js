@@ -301,8 +301,8 @@ export default function MonthlyReporting() {
         </div>
       </div>
 
-      <VenuePerformanceTable rows={venueRows} multi={multi} />
       <RsPayoutsTable rows={venueRows} />
+      <VenuePerformanceTable rows={venueRows} multi={multi} />
 
       {owedOpen && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(12,10,9,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100, padding: 16 }} onClick={() => setOwedOpen(false)}>
@@ -404,7 +404,7 @@ function RsPayoutsTable({ rows }) {
   }, { gross: 0, refunds: 0, net: 0, lemo: 0, venue: 0, bd: 0 });
   return (
     <div className="card">
-      <h3 style={{ marginTop: 0 }}>Revenue Sharing venue payouts</h3>
+      <h3 style={{ marginTop: 0 }}>Revenue Share Accounts Performance</h3>
       <p className="muted" style={{ marginTop: -6 }}>70 / 20 / 10 of Revenue Sharing net after refunds. Corporate Wellness sites are not included.</p>
       <div className="table-wrap">
         <table>
