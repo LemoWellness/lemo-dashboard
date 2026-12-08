@@ -81,14 +81,32 @@ async function renameLocation(fromName, toName) {
 export default withAuth(async (req, res, session) => {
   if (req.method === 'GET') {
     const monthKey = new Date().toISOString().slice(0, 7);
-    const [snap, incomeSnap] = await Promise.all([
+    const [snap, incomeSnap, dailySnap] = await Promise.all([
       adminDb.collection('projects').orderBy('name').get(),
       adminDb.collection('income').get(),
+      adminDb.collection('dailyRawData').get(),
     ]);
     const allIncome = incomeSnap.docs.map((d) => d.data());
+    const dailyByVenue = {};
+    dailySnap.forEach((doc) => {
+      const row = doc.data();
+      const key = String(row.venueName || '').trim().toLowerCase();
+      if (!key) return;
+      const gross = Number(row.totalAmount) || 0;
+      const refunds = Number(row.refund) || 0;
+      dailyByVenue[key] = (dailyByVenue[key] || 0) + (gross - refunds);
+    });
     const projects = snap.docs.map((d) => {
       const data = { id: d.id, ...d.data() };
-      return { ...data, owes: cwOwes(data, allIncome, monthKey) };
+      const key = String(data.name || '').trim().toLowerCase();
+      const cwIncome = allIncome.reduce((s, i) => {
+        if (String(i.location || '').trim().toLowerCase() !== key) return s;
+        return s + (Number(i.amount) || 0);
+      }, 0);
+      const totalIncome = data.businessModel === 'Revenue Sharing'
+        ? (dailyByVenue[key] || 0)
+        : cwIncome;
+      return { ...data, owes: cwOwes(data, allIncome, monthKey), totalIncome };
     });
     return res.status(200).json({ projects });
   }

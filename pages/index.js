@@ -44,6 +44,7 @@ export default function Home() {
   const { session } = useAuth();
   const [tab, setTab] = useState('loc');
   const [projects, setProjects] = useState([]);
+  const [allContracts, setAllContracts] = useState([]);
   const [selectedName, setSelectedName] = useState(null);
   const [expenses, setExpenses] = useState([]);
   const [income, setIncome] = useState([]);
@@ -90,7 +91,8 @@ export default function Home() {
     authedFetch('/api/projects').then((r) => r.json()).then((data) => {
       setProjects(data.projects || []);
       setLoading(false);
-    });
+    }).catch(() => setLoading(false));
+    authedFetch('/api/contracts').then((r) => r.json()).then((d) => setAllContracts(d.contracts || [])).catch(() => {});
   }
   useEffect(() => { if (session) loadProjects(); }, [session]);
   const selected = useMemo(() => projects.find((p) => p.name === selectedName) || null, [projects, selectedName]);
@@ -316,8 +318,11 @@ export default function Home() {
           {loading && <p className="muted">Loading...</p>}
           {!loading && filteredProjects.length > 0 && (
             <div className="table-wrap"><table>
-              <thead><tr><th>Name</th><th>Business Model</th><th>State</th><th>Monthly Fee</th></tr></thead>
-              <tbody>{filteredProjects.map((p) => (<tr key={p.id} onClick={() => setSelectedName(p.name)} style={{ cursor: 'pointer' }}><td>{p.owes ? <span title="Past due" style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 99, background: 'var(--ember-muted)', marginRight: 8, verticalAlign: 'middle' }} /> : null}{p.name}</td><td>{p.businessModel}</td><td>{p.state}</td><td>{p.monthlyFee != null && p.monthlyFee !== '' ? `$${p.monthlyFee}` : ''}</td></tr>))}</tbody>
+              <thead><tr><th>Name</th><th>Business Model</th><th>State</th><th>Total Income</th><th>Contract</th></tr></thead>
+              <tbody>{filteredProjects.map((p) => {
+                const file = allContracts.find((c) => c.account === p.name);
+                return (<tr key={p.id} onClick={() => setSelectedName(p.name)} style={{ cursor: 'pointer' }}><td>{p.owes ? <span title="Past due" style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 99, background: 'var(--ember-muted)', marginRight: 8, verticalAlign: 'middle' }} /> : null}{p.name}</td><td>{p.businessModel}</td><td>{p.state}</td><td>{typeof p.totalIncome === 'number' ? fmt(p.totalIncome) : ''}</td><td>{file && file.url ? <a href={file.url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} style={{ color: 'var(--ember)', fontSize: 13 }}>View</a> : ''}</td></tr>);
+              })}</tbody>
             </table></div>
           )}
         </>
