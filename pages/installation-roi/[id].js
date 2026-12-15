@@ -47,12 +47,20 @@ export default function InstallationRoiDetail() {
         if (!r.ok) throw new Error(d.error || 'Not found.');
         const blank = emptyRoi();
         const loaded = d.calculation || {};
+        const opexItems = loaded.opexItems || blank.opexItems;
+        if (isShoppingCenter(loaded.businessModel) && loaded.scFixedMonthlyPayment != null && loaded.scFixedMonthlyPayment !== '') {
+          const rentIdx = opexItems.findIndex((i) => i.key === 'rent');
+          if (rentIdx >= 0 && (opexItems[rentIdx].amount === '' || opexItems[rentIdx].amount == null)) {
+            opexItems[rentIdx] = { ...opexItems[rentIdx], amount: loaded.scFixedMonthlyPayment };
+          }
+        }
         setForm({
           ...blank,
           ...loaded,
           rs: { ...blank.rs, ...(loaded.rs || {}) },
           upfrontItems: loaded.upfrontItems || blank.upfrontItems,
-          opexItems: loaded.opexItems || blank.opexItems,
+          opexItems,
+          scFixedMonthlyPayment: '',
         });
         setLoading(false);
       })
@@ -146,24 +154,37 @@ export default function InstallationRoiDetail() {
         </table></div>
       </div>
 
+      {sc && (
+        <div className="card">
+          <h3 style={{ marginTop: 0 }}>Revenue Details</h3>
+          <p className="muted">LEMO retains 100% of customer revenue.</p>
+          <div className="inline-form">
+            <Field label="Expected paid sessions per chair per day"><input type="number" disabled={locked} value={form.spdExpected} onChange={(e) => set('spdExpected', e.target.value)} /></Field>
+            <Field label="Average revenue per paid session"><input type="number" disabled={locked} value={form.scAvgRevenuePerSession} onChange={(e) => set('scAvgRevenuePerSession', e.target.value)} /></Field>
+            <Field label="Operating days per month"><input type="number" disabled={locked} value={form.daysPerMonth} onChange={(e) => set('daysPerMonth', e.target.value)} /></Field>
+          </div>
+        </div>
+      )}
+
       <div className="card">
         <h3 style={{ marginTop: 0 }}>Recurring monthly costs</h3>
         <div className="table-wrap"><table>
           <thead><tr><th>Item</th><th>Amount</th></tr></thead>
           <tbody>
-            {(form.opexItems || []).filter((row) => !sc || row.key !== 'rent').map((row) => {
+            {(form.opexItems || []).map((row) => {
               const realIdx = (form.opexItems || []).findIndex((x) => x.key === row.key);
               return (
                 <tr key={row.key}>
-                  <td>{row.label}</td>
+                  <td>{sc && row.key === 'rent' ? 'Monthly rent — total for location' : row.label}</td>
                   <td><input type="number" disabled={locked} value={row.amount} onChange={(e) => setItem('opexItems', realIdx, e.target.value)} style={{ width: 120 }} /></td>
                 </tr>
               );
             })}
           </tbody>
         </table></div>
-        <div style={{ marginTop: 12 }}>
+        <div style={{ marginTop: 12 }} className="inline-form">
           <Field label="Payment processing % of gross"><input type="number" disabled={locked} value={form.processingPct} onChange={(e) => set('processingPct', e.target.value)} /></Field>
+          {sc && <Field label="Consultant commission % (optional, default 0)"><input type="number" disabled={locked} value={form.scConsultantPct} onChange={(e) => set('scConsultantPct', e.target.value)} /></Field>}
         </div>
       </div>
 
@@ -201,27 +222,13 @@ export default function InstallationRoiDetail() {
         </div>
       )}
 
-      {sc && (
-        <div className="card">
-          <h3 style={{ marginTop: 0 }}>Shopping Center — Fixed Monthly Payment</h3>
-          <p className="muted">LEMO retains 100% of customer revenue. No venue share. Fixed monthly payment is entered below and deducted once. Site rent is hidden and excluded.</p>
-          <div className="inline-form">
-            <Field label="Expected paid sessions per chair per day"><input type="number" disabled={locked} value={form.spdExpected} onChange={(e) => set('spdExpected', e.target.value)} /></Field>
-            <Field label="Average revenue per paid session"><input type="number" disabled={locked} value={form.scAvgRevenuePerSession} onChange={(e) => set('scAvgRevenuePerSession', e.target.value)} /></Field>
-            <Field label="Operating days per month"><input type="number" disabled={locked} value={form.daysPerMonth} onChange={(e) => set('daysPerMonth', e.target.value)} /></Field>
-            <Field label="Fixed monthly payment to shopping center (location total)"><input type="number" disabled={locked} value={form.scFixedMonthlyPayment} onChange={(e) => set('scFixedMonthlyPayment', e.target.value)} /></Field>
-            <Field label="Consultant commission % (optional, default 0)"><input type="number" disabled={locked} value={form.scConsultantPct} onChange={(e) => set('scConsultantPct', e.target.value)} /></Field>
-          </div>
-        </div>
-      )}
-
       <div className="card">
         <h3 style={{ marginTop: 0 }}>Results</h3>
         <p className="muted">Monthly gross {fmt(c.gross)} · Net operating cash {fmt(c.netOperatingCash)} · Payback {c.paybackMonths ? `${c.paybackMonths.toFixed(1)} months` : 'none'}</p>
         {sc && (
           <p className="muted">
             Gross = chairs × sessions/chair/day × avg revenue × days.<br />
-            Net = gross − processing − consultant commission − fixed shopping-center payment − other monthly costs.
+            Net = gross − processing − consultant commission − monthly rent − other monthly costs.
           </p>
         )}
         {c.required?.sessionsChairDay != null && <p className="muted">Required sessions / chair / day for target payback: {fmtN(c.required.sessionsChairDay, 2)}</p>}
