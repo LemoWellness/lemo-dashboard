@@ -22,7 +22,7 @@ function monthLabel(key) {
   return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
 }
 
-export default function AccountPayouts({ income, expenses, payouts, dailyMonths }) {
+export default function AccountPayouts({ income, expenses, payouts, dailyMonths, onGenerateInvoice }) {
   const dailyKeys = Object.keys(dailyMonths || {}).filter((k) => /^\d{4}-\d{2}$/.test(k)).sort().reverse();
   const useDaily = dailyKeys.length > 0;
 
@@ -92,7 +92,10 @@ export default function AccountPayouts({ income, expenses, payouts, dailyMonths 
     <div className="card">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
         <h3 style={{ margin: 0 }}>{view === 'payouts' ? 'Monthly payouts' : 'Monthly income'}</h3>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {onGenerateInvoice && (
+            <button type="button" className="btn" onClick={onGenerateInvoice}>Generate invoice</button>
+          )}
           <button type="button" className="btn" style={view === 'payouts' ? undefined : outline} onClick={() => setView('payouts')}>Payouts</button>
           <button type="button" className="btn" style={view === 'income' ? undefined : outline} onClick={() => setView('income')}>Monthly Income</button>
         </div>

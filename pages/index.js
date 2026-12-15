@@ -440,7 +440,7 @@ export default function Home() {
             <div className="card"><h3 style={{ marginTop: 0 }}>Expense categories (all-time)</h3>{metrics.expenseBreakdown.length > 0 ? (<ResponsiveContainer width="100%" height={200}><PieChart><Pie data={metrics.expenseBreakdown} dataKey="total" nameKey="category" outerRadius="75%" label={(e) => e.category}>{metrics.expenseBreakdown.map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}</Pie><Tooltip formatter={(v) => fmt(v)} /></PieChart></ResponsiveContainer>) : <p className="muted">No expenses yet.</p>}</div>
             {selected.businessModel !== 'Revenue Sharing' && (<div className="card"><h3 style={{ marginTop: 0 }}>Monthly income</h3>{metrics.monthlyIncome.length > 0 ? (<ResponsiveContainer width="100%" height={220}><BarChart data={metrics.monthlyIncome}><XAxis dataKey="label" tick={{ fontSize: 10 }} /><YAxis tick={{ fontSize: 10 }} /><Tooltip formatter={(v) => fmt(v)} /><Bar dataKey="total" fill="#E85D20" /></BarChart></ResponsiveContainer>) : <p className="muted">No income yet.</p>}</div>)}
           </div></>)}
-          {selected.businessModel === 'Revenue Sharing' && <AccountPayouts income={income} expenses={expenses} payouts={payouts} dailyMonths={dailyMoney?.months} />}
+          {selected.businessModel === 'Revenue Sharing' && <AccountPayouts income={income} expenses={expenses} payouts={payouts} dailyMonths={dailyMoney?.months} onGenerateInvoice={isAdmin ? openInvoiceModal : null} />}
           {dailyMoney?.hasData && (
             <div className="card">
               <h3 style={{ marginTop: 0 }}>Usage</h3>
@@ -465,10 +465,7 @@ export default function Home() {
             <div className="table-wrap"><table>{selected.businessModel === 'Revenue Sharing' ? (<><thead><tr><th>Month</th><th>Gross</th><th>Refunds</th><th>Net</th><th>Source</th></tr></thead><tbody>{Object.keys((dailyMoney && dailyMoney.months) || {}).sort().reverse().map((key) => { const m = dailyMoney.months[key]; return (<tr key={key}><td>{key}</td><td>{fmt(m.gross)}</td><td>{fmt(m.refunds)}</td><td>{fmt(m.net)}</td><td>Synced from Daily Raw Data</td></tr>); })}{!(dailyMoney && dailyMoney.months && Object.keys(dailyMoney.months).length) && <tr><td colSpan={5} className="muted">No Daily Raw Data for this account.</td></tr>}</tbody></>) : (<><thead><tr><th>Date received</th><th>Paying for</th><th>Amount</th><th>Notes</th></tr></thead><tbody>{income.slice(0, 10).map((i) => (<tr key={i.id} onClick={() => openIncomeRow(i)} style={{ cursor: 'pointer' }}><td>{i.date}</td><td>{formatPayingFor(i)}</td><td>{fmt(i.amount)}</td><td>{i.notes}</td></tr>))}{income.length === 0 && <tr><td colSpan={4} className="muted">No income recorded.</td></tr>}</tbody></>)}</table></div>
           </Collapsible>
           {selected.businessModel === 'Revenue Sharing' && (
-            <Collapsible title="Venue & BD Payments" open={openSections.payouts} onToggle={() => setOpenSections({ ...openSections, payouts: !openSections.payouts })} actions={isAdmin && (<>
-              <button className="btn" onClick={(e) => { e.stopPropagation(); openInvoiceModal(); }}>Generate invoice</button>
-              <button className="btn" onClick={(e) => { e.stopPropagation(); openPayoutModal(); }}>+ Add Payment</button>
-            </>)}>
+            <Collapsible title="Venue & BD Payments" open={openSections.payouts} onToggle={() => setOpenSections({ ...openSections, payouts: !openSections.payouts })} actions={isAdmin && (<button className="btn" onClick={(e) => { e.stopPropagation(); openPayoutModal(); }}>+ Add Payment</button>)}>
               <div className="table-wrap"><table>
                 <thead><tr><th>Date</th><th>Payee</th><th>Amount</th><th>How Paid</th></tr></thead>
                 <tbody>
