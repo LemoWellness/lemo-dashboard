@@ -88,7 +88,7 @@ export default function Contracts() {
                 {contracts.map((c) => (
                   <tr key={c.id}>
                     <td>{c.account}</td>
-                    <td>{c.url ? <a href={c.url} target="_blank" rel="noreferrer">{c.fileName}</a> : c.fileName}</td>
+                    <td><button type="button" onClick={async () => { const r = await authedFetch(c.url || `/api/contracts/${c.id}/file`); if (r.ok) { const blob = await r.blob(); window.open(URL.createObjectURL(blob), '_blank'); } }} style={{ background: 'none', border: 'none', padding: 0, color: 'var(--ember)', cursor: 'pointer' }}>{c.fileName}</button></td>
                     <td>{c.uploadedAt ? new Date(c.uploadedAt).toLocaleDateString() : ''}</td>
                   </tr>
                 ))}

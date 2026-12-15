@@ -5,6 +5,18 @@ export default function AccountChrome({ selected, isAdmin, contracts = [], onCon
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
 
+  async function openContract(c) {
+    try {
+      const r = await authedFetch(c.url || `/api/contracts/${c.id}/file`);
+      if (!r.ok) throw new Error('Could not open contract.');
+      const blob = await r.blob();
+      const href = URL.createObjectURL(blob);
+      window.open(href, '_blank');
+    } catch (err) {
+      setUploadError(err.message);
+    }
+  }
+
   async function onFile(e) {
     const file = e.target.files && e.target.files[0];
     e.target.value = '';
@@ -71,7 +83,7 @@ export default function AccountChrome({ selected, isAdmin, contracts = [], onCon
             {contracts.length > 0 ? (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
                 {contracts.map((c) => (
-                  <a key={c.id} href={c.url || '#'} target="_blank" rel="noreferrer" style={{ fontSize: 13, color: 'var(--ember)' }}>View</a>
+                  <button key={c.id} type="button" onClick={() => openContract(c)} style={{ background: 'none', border: 'none', padding: 0, fontSize: 13, color: 'var(--ember)', cursor: 'pointer' }}>View</button>
                 ))}
                 <button type="button" className="btn btn-ghost" style={{ fontSize: 12, padding: '4px 10px' }} onClick={() => fileRef.current && fileRef.current.click()} disabled={uploading}>{uploading ? 'Uploading…' : 'Upload'}</button>
               </div>
