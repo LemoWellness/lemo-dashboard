@@ -74,6 +74,8 @@ export default function Home() {
   const [viewingExpense, setViewingExpense] = useState(false);
   const [viewingIncome, setViewingIncome] = useState(false);
   const [viewingNote, setViewingNote] = useState(false);
+  const [showInvoiceModal, setShowInvoiceModal] = useState(false);
+  const [selectedInvoiceMonths, setSelectedInvoiceMonths] = useState([]);
 
   function navigate(code) {
     if (code === 'admin-users') return router.push('/admin/users');
@@ -302,6 +304,99 @@ export default function Home() {
     doc.save(`LEMO-Expenses-${selectedName}.pdf`);
   }
 
+  function openInvoiceModal() {
+    const available = Object.keys(dailyMoney?.months || {}).filter(k => /^\d{4}-\d{2}$/.test(k)).sort().reverse();
+    setSelectedInvoiceMonths(available.slice(0, 2));
+    setShowInvoiceModal(true);
+  }
+
+  function toggleInvoiceMonth(key) {
+    setSelectedInvoiceMonths(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key].sort());
+  }
+
+  const invoiceRows = useMemo(() => {
+    if (!dailyMoney?.months || !selectedInvoiceMonths.length) return [];
+    return [...selectedInvoiceMonths].sort().map(key => {
+      const net = Number(dailyMoney.months[key]?.net) || 0;
+      const venue = Math.round(net * 0.2);
+      return { key, label: monthLabelFromKey(key), net, venue };
+    });
+  }, [dailyMoney, selectedInvoiceMonths]);
+
+  const invoiceTotal = invoiceRows.reduce((s, r) => s + r.venue, 0);
+
+  function formatPeriod(keys) {
+    if (!keys.length) return '';
+    const sorted = [...keys].sort();
+    const labels = sorted.map(k => {
+      const [y, m] = k.split('-').map(Number);
+      return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    });
+    if (labels.length === 1) return labels[0];
+    if (labels.length === 2) return `${labels[0]} & ${labels[1]}`;
+    return labels.slice(0, -1).join(', ') + ' & ' + labels[labels.length - 1];
+  }
+
+  async function generateInvoicePdf() {
+    if (!invoiceRows.length) return;
+    const { jsPDF } = await import('jspdf');
+    const autoTable = (await import('jspdf-autotable')).default;
+    const doc = new jsPDF({ orientation: 'portrait', format: 'letter' });
+    const pageW = doc.internal.pageSize.getWidth();
+
+    // Header
+    doc.setFontSize(18);
+    doc.setFont('helvetica', 'bold');
+    doc.text('LEMO WELLNESS', 40, 50);
+    doc.setDrawColor(232, 93, 32); // ember
+    doc.setLineWidth(1.5);
+    doc.line(40, 58, pageW - 40, 58);
+
+    doc.setFontSize(22);
+    doc.text('Venue Payout Invoice', 40, 85);
+
+    // Sample badge optional, skip for real
+    doc.setFontSize(11);
+    doc.setFont('helvetica', 'normal');
+    doc.text('Payable to', 40, 110);
+    doc.setFont('helvetica', 'bold');
+    doc.text(selectedName || '', 120, 110);
+    doc.setFont('helvetica', 'normal');
+    doc.text('Payout period', 40, 128);
+    doc.setFont('helvetica', 'bold');
+    doc.text(formatPeriod(selectedInvoiceMonths), 120, 128);
+
+    const money2 = (n) => `$${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+    autoTable(doc, {
+      startY: 150,
+      margin: { left: 40, right: 40 },
+      head: [['Month', 'Net sales', 'Venue share (20%)']],
+      body: invoiceRows.map(r => [r.label, money2(r.net), money2(r.venue)]),
+      headStyles: { fillColor: [242, 237, 230], textColor: [12, 10, 9], fontStyle: 'bold' },
+      styles: { fontSize: 10, cellPadding: 4 },
+      columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' } },
+    });
+
+    const finalY = doc.lastAutoTable.finalY + 20;
+    // Total box
+    doc.setDrawColor(232, 93, 32);
+    doc.setLineWidth(1);
+    doc.roundedRect(40, finalY, pageW - 80, 36, 4, 4);
+    doc.setFontSize(14);
+    doc.setFont('helvetica', 'bold');
+    doc.text('Total payable to venue', 50, finalY + 22);
+    doc.text(money2(invoiceTotal), pageW - 50, finalY + 22, { align: 'right' });
+
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'italic');
+    doc.setTextColor(112, 107, 102);
+    doc.text('Venue share is 20% of sales after refunds.', 40, finalY + 60);
+
+    const slug = (selectedName || 'venue').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
+    doc.save(`LEMO-Venue-Payout-${slug}.pdf`);
+  }
+
   const isAdmin = session?.role === 'Admin';
   return (
     <Layout active={tab} onNavigate={navigate}>
@@ -370,7 +465,10 @@ export default function Home() {
             <div className="table-wrap"><table>{selected.businessModel === 'Revenue Sharing' ? (<><thead><tr><th>Month</th><th>Gross</th><th>Refunds</th><th>Net</th><th>Source</th></tr></thead><tbody>{Object.keys((dailyMoney && dailyMoney.months) || {}).sort().reverse().map((key) => { const m = dailyMoney.months[key]; return (<tr key={key}><td>{key}</td><td>{fmt(m.gross)}</td><td>{fmt(m.refunds)}</td><td>{fmt(m.net)}</td><td>Synced from Daily Raw Data</td></tr>); })}{!(dailyMoney && dailyMoney.months && Object.keys(dailyMoney.months).length) && <tr><td colSpan={5} className="muted">No Daily Raw Data for this account.</td></tr>}</tbody></>) : (<><thead><tr><th>Date received</th><th>Paying for</th><th>Amount</th><th>Notes</th></tr></thead><tbody>{income.slice(0, 10).map((i) => (<tr key={i.id} onClick={() => openIncomeRow(i)} style={{ cursor: 'pointer' }}><td>{i.date}</td><td>{formatPayingFor(i)}</td><td>{fmt(i.amount)}</td><td>{i.notes}</td></tr>))}{income.length === 0 && <tr><td colSpan={4} className="muted">No income recorded.</td></tr>}</tbody></>)}</table></div>
           </Collapsible>
           {selected.businessModel === 'Revenue Sharing' && (
-            <Collapsible title="Venue & BD Payments" open={openSections.payouts} onToggle={() => setOpenSections({ ...openSections, payouts: !openSections.payouts })} actions={isAdmin && (<button className="btn" onClick={(e) => { e.stopPropagation(); openPayoutModal(); }}>+ Add Payment</button>)}>
+            <Collapsible title="Venue & BD Payments" open={openSections.payouts} onToggle={() => setOpenSections({ ...openSections, payouts: !openSections.payouts })} actions={isAdmin && (<>
+              <button className="btn" onClick={(e) => { e.stopPropagation(); openInvoiceModal(); }}>Generate invoice</button>
+              <button className="btn" onClick={(e) => { e.stopPropagation(); openPayoutModal(); }}>+ Add Payment</button>
+            </>)}>
               <div className="table-wrap"><table>
                 <thead><tr><th>Date</th><th>Payee</th><th>Amount</th><th>How Paid</th></tr></thead>
                 <tbody>
@@ -450,6 +548,47 @@ export default function Home() {
       {showIncomeModal && <AddIncomeModal venue={selectedName} monthlyFee={Number(selected?.monthlyFee) || 0} form={incForm} error={formError} readOnly={viewingIncome} canEdit={isAdmin} onEdit={() => setViewingIncome(false)} onChange={setIncForm} onClose={() => { setShowIncomeModal(false); setViewingIncome(false); }} onSubmit={submitIncome} />}
       {showNoteModal && <CommunicationLogModal venue={selectedName} form={noteForm} error={formError} readOnly={viewingNote} canEdit={!!session} onEdit={() => setViewingNote(false)} onChange={setNoteForm} onClose={() => { setShowNoteModal(false); setViewingNote(false); }} onSubmit={submitNote} />}
       {showPayoutModal && <AddPayoutModal venue={selectedName} form={payoutForm} error={formError} readOnly={viewingPayout} canEdit={isAdmin} onEdit={() => setViewingPayout(false)} onChange={setPayoutForm} onClose={() => { setShowPayoutModal(false); setViewingPayout(false); }} onSubmit={submitPayout} />}
+      {showInvoiceModal && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(12,10,9,0.55)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', zIndex: 100, padding: '24px 12px', overflowY: 'auto' }}>
+          <div className="card" style={{ background: 'var(--warm-white)', width: '100%', maxWidth: 480, maxHeight: '90vh', overflowY: 'auto', margin: 'auto' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <h3 style={{ margin: 0 }}>Generate payout invoice</h3>
+              <button type="button" className="btn btn-ghost" onClick={() => setShowInvoiceModal(false)} style={{ padding: '4px 10px' }}>×</button>
+            </div>
+            <p style={{ margin: '0 0 12px', fontWeight: 500 }}>{selectedName}</p>
+            <div style={{ height: 2, background: 'var(--ember)', margin: '8px 0 16px' }} />
+            <h4 style={{ margin: '0 0 12px' }}>Select months</h4>
+            {Object.keys(dailyMoney?.months || {}).filter(k => /^\d{4}-\d{2}$/.test(k)).sort().reverse().map(key => (
+              <label key={key} style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, cursor: 'pointer' }}>
+                <input type="checkbox" checked={selectedInvoiceMonths.includes(key)} onChange={() => toggleInvoiceMonth(key)} style={{ accentColor: 'var(--ember)', width: 18, height: 18 }} />
+                <span>{monthLabelFromKey(key)}</span>
+              </label>
+            ))}
+            {!Object.keys(dailyMoney?.months || {}).length && <p className="muted">No monthly data available.</p>}
+            <p className="muted" style={{ fontSize: '0.75rem', margin: '12px 0 8px' }}>Illustrative amounts</p>
+            {invoiceRows.length > 0 ? (
+              <div className="table-wrap">
+                <table style={{ width: '100%', fontSize: '0.85rem' }}>
+                  <thead><tr style={{ background: '#f5f5f5' }}><th style={{ textAlign: 'left', padding: '6px 8px' }}>Month</th><th style={{ textAlign: 'right', padding: '6px 8px' }}>Net sales</th><th style={{ textAlign: 'right', padding: '6px 8px' }}>Venue share (20%)</th></tr></thead>
+                  <tbody>
+                    {invoiceRows.map(r => (
+                      <tr key={r.key}><td style={{ padding: '6px 8px' }}>{r.label}</td><td style={{ textAlign: 'right', padding: '6px 8px' }}>${r.net.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td><td style={{ textAlign: 'right', padding: '6px 8px' }}>${r.venue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : <p className="muted">Select one or more months.</p>}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '16px 0', paddingTop: 12, borderTop: '1px solid var(--iron)' }}>
+              <strong>Total venue payout</strong>
+              <strong style={{ fontSize: '1.2rem' }}>${invoiceTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button type="button" className="btn btn-ghost" onClick={() => setShowInvoiceModal(false)}>Cancel</button>
+              <button type="button" className="btn" onClick={generateInvoicePdf} disabled={!invoiceRows.length}>Generate PDF</button>
+            </div>
+          </div>
+        </div>
+      )}
     </Layout>
   );
 }
