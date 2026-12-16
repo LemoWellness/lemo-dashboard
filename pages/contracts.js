@@ -48,7 +48,7 @@ export default function Contracts() {
       body.append('account', account);
       const r = await authedFetch('/api/contracts', { method: 'POST', body });
       const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.error || 'Upload failed.');
+      if (!r.ok) throw new Error(d.error || (r.status === 413 ? 'This file is too large. Export a smaller PDF (under 4 MB).' : 'Upload failed.'));
       setStatus(`Uploaded ${file.name}.`);
       setFile(null);
       load();

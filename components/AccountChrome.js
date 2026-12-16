@@ -21,6 +21,7 @@ export default function AccountChrome({ selected, isAdmin, contracts = [], onCon
     const file = e.target.files && e.target.files[0];
     e.target.value = '';
     if (!file) return;
+    if (file.size > 4 * 1024 * 1024) { setUploadError('This file is over 4 MB. Export a smaller PDF and try again.'); return; }
     setUploading(true); setUploadError('');
     try {
       const body = new FormData();
@@ -28,7 +29,7 @@ export default function AccountChrome({ selected, isAdmin, contracts = [], onCon
       body.append('account', selected.name);
       const r = await authedFetch('/api/contracts', { method: 'POST', body });
       const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.error || 'Upload failed.');
+      if (!r.ok) throw new Error(d.error || (r.status === 413 ? 'This file is too large. Export a smaller PDF (under 4 MB).' : 'Upload failed.'));
       if (onContractsChange) onContractsChange();
     } catch (err) {
       setUploadError(err.message);
