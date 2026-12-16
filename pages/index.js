@@ -373,12 +373,10 @@ export default function Home() {
     const margin = 54; // 0.75 inch
     const usableW = pageW - margin * 2;
 
-    // Business address — update with the exact mailing address
+    // Business address
     const addressLines = [
-      // TODO: replace with exact business mailing address
-      'LEMO Wellness',
-      // e.g. '123 Main Street, Suite 100',
-      // 'Irvine, CA 92617',
+      '5151 California Ave',
+      'Irvine, CA 92617',
     ];
 
     let y = margin;
