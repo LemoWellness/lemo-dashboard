@@ -431,6 +431,21 @@ export default function Home() {
     doc.setTextColor(12, 10, 9);
     doc.text(selectedName || '', margin + 80, detailY);
 
+    // Venue address from account info
+    const venueAddr = [
+      selected?.streetAddress,
+      [selected?.city, selected?.state, selected?.zipCode].filter(Boolean).join(', '),
+    ].filter(Boolean);
+    if (venueAddr.length) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.setTextColor(80, 75, 70);
+      venueAddr.forEach((line, i) => {
+        doc.text(line, margin + 80, detailY + 12 + i * 10);
+      });
+      detailY += venueAddr.length * 10;
+    }
+
     detailY += 16;
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(80, 75, 70);
