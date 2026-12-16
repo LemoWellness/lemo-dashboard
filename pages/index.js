@@ -328,70 +328,167 @@ export default function Home() {
   function formatPeriod(keys) {
     if (!keys.length) return '';
     const sorted = [...keys].sort();
-    const labels = sorted.map(k => {
+    const isConsecutive = sorted.every((k, i) => {
+      if (i === 0) return true;
+      const [py, pm] = sorted[i - 1].split('-').map(Number);
+      const [cy, cm] = k.split('-').map(Number);
+      return (cy * 12 + cm) === (py * 12 + pm + 1);
+    });
+    if (isConsecutive && sorted.length > 1) {
+      const [fy, fm] = sorted[0].split('-').map(Number);
+      const [ly, lm] = sorted[sorted.length - 1].split('-').map(Number);
+      const first = new Date(fy, fm - 1, 1).toLocaleDateString('en-US', { month: 'long' });
+      const last = new Date(ly, lm - 1, 1).toLocaleDateString('en-US', { month: 'long' });
+      const year = ly;
+      return `${first}–${last} ${year}`;
+    }
+    return sorted.map((k) => {
       const [y, m] = k.split('-').map(Number);
       return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-    });
-    if (labels.length === 1) return labels[0];
-    if (labels.length === 2) return `${labels[0]} & ${labels[1]}`;
-    return labels.slice(0, -1).join(', ') + ' & ' + labels[labels.length - 1];
+    }).join(', ');
+  }
+
+  async function loadLogoDataUrl() {
+    try {
+      const res = await fetch('/lemo-logo.png');
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      return await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(blob);
+      });
+    } catch {
+      return null;
+    }
   }
 
   async function generateInvoicePdf() {
     if (!invoiceRows.length) return;
     const { jsPDF } = await import('jspdf');
     const autoTable = (await import('jspdf-autotable')).default;
-    const doc = new jsPDF({ orientation: 'portrait', format: 'letter' });
+    const doc = new jsPDF({ orientation: 'portrait', format: 'letter', unit: 'pt' });
     const pageW = doc.internal.pageSize.getWidth();
+    const margin = 54; // 0.75 inch
+    const usableW = pageW - margin * 2;
 
-    // Header
+    // Business address — update with the exact mailing address
+    const addressLines = [
+      // TODO: replace with exact business mailing address
+      'LEMO Wellness',
+      // e.g. '123 Main Street, Suite 100',
+      // 'Irvine, CA 92617',
+    ];
+
+    let y = margin;
+
+    // Header: company name + address left, logo right
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(16);
+    doc.setTextColor(12, 10, 9);
+    doc.text('LEMO WELLNESS', margin, y + 14);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(80, 75, 70);
+    let addrY = y + 28;
+    addressLines.forEach((line) => {
+      if (line) {
+        doc.text(line, margin, addrY);
+        addrY += 10;
+      }
+    });
+
+    // Logo top right
+    const logoData = await loadLogoDataUrl();
+    if (logoData) {
+      const logoH = 36;
+      const logoW = logoH * (27665 / 27665); // will be adjusted; approximate from aspect
+      // Better: use known aspect or let it scale. Logo is wide.
+      const logoWAdj = 110;
+      const logoHAdj = 36;
+      doc.addImage(logoData, 'PNG', pageW - margin - logoWAdj, y, logoWAdj, logoHAdj);
+    }
+
+    // Thin orange line under full header
+    const lineY = Math.max(addrY + 6, y + 48);
+    doc.setDrawColor(232, 93, 32);
+    doc.setLineWidth(1);
+    doc.line(margin, lineY, pageW - margin, lineY);
+
+    // Title
+    doc.setFont('helvetica', 'bold');
     doc.setFontSize(18);
-    doc.setFont('helvetica', 'bold');
-    doc.text('LEMO WELLNESS', 40, 50);
-    doc.setDrawColor(232, 93, 32); // ember
-    doc.setLineWidth(1.5);
-    doc.line(40, 58, pageW - 40, 58);
+    doc.setTextColor(12, 10, 9);
+    doc.text('Venue Payout Invoice', margin, lineY + 22);
 
-    doc.setFontSize(22);
-    doc.text('Venue Payout Invoice', 40, 85);
+    // Payable to / period — tighter
+    let detailY = lineY + 42;
+    doc.setFontSize(10);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(80, 75, 70);
+    doc.text('Payable to', margin, detailY);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(12, 10, 9);
+    doc.text(selectedName || '', margin + 80, detailY);
 
-    // Sample badge optional, skip for real
-    doc.setFontSize(11);
+    detailY += 16;
     doc.setFont('helvetica', 'normal');
-    doc.text('Payable to', 40, 110);
+    doc.setTextColor(80, 75, 70);
+    doc.text('Payout period', margin, detailY);
     doc.setFont('helvetica', 'bold');
-    doc.text(selectedName || '', 120, 110);
-    doc.setFont('helvetica', 'normal');
-    doc.text('Payout period', 40, 128);
-    doc.setFont('helvetica', 'bold');
-    doc.text(formatPeriod(selectedInvoiceMonths), 120, 128);
+    doc.setTextColor(12, 10, 9);
+    const periodText = formatPeriod(selectedInvoiceMonths);
+    const periodMaxW = usableW - 80;
+    const periodLines = doc.splitTextToSize(periodText, periodMaxW);
+    doc.text(periodLines, margin + 80, detailY);
+    detailY += periodLines.length * 12 + 8;
 
     const money2 = (n) => `$${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
     autoTable(doc, {
-      startY: 150,
-      margin: { left: 40, right: 40 },
+      startY: detailY,
+      margin: { left: margin, right: margin },
+      tableWidth: usableW,
       head: [['Month', 'Net sales', 'Venue share (20%)']],
       body: invoiceRows.map(r => [r.label, money2(r.net), money2(r.venue)]),
-      headStyles: { fillColor: [242, 237, 230], textColor: [12, 10, 9], fontStyle: 'bold' },
-      styles: { fontSize: 10, cellPadding: 4 },
-      columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' } },
+      headStyles: {
+        fillColor: [242, 237, 230],
+        textColor: [12, 10, 9],
+        fontStyle: 'bold',
+        fontSize: 9,
+        cellPadding: 5,
+      },
+      styles: { fontSize: 9, cellPadding: 5, overflow: 'linebreak' },
+      columnStyles: {
+        0: { cellWidth: usableW * 0.4 },
+        1: { halign: 'right', cellWidth: usableW * 0.3 },
+        2: { halign: 'right', cellWidth: usableW * 0.3 },
+      },
+      didParseCell: (data) => {
+        if (data.section === 'head' && (data.column.index === 1 || data.column.index === 2)) {
+          data.cell.styles.halign = 'right';
+        }
+      },
     });
 
-    const finalY = doc.lastAutoTable.finalY + 20;
-    // Total box
-    doc.setDrawColor(232, 93, 32);
-    doc.setLineWidth(1);
-    doc.roundedRect(40, finalY, pageW - 80, 36, 4, 4);
-    doc.setFontSize(14);
+    const finalY = doc.lastAutoTable.finalY;
+    // Compact lightly shaded total row directly below the table
+    const totalH = 20;
+    doc.setFillColor(248, 244, 238);
+    doc.rect(margin, finalY, usableW, totalH, 'F');
     doc.setFont('helvetica', 'bold');
-    doc.text('Total payable to venue', 50, finalY + 22);
-    doc.text(money2(invoiceTotal), pageW - 50, finalY + 22, { align: 'right' });
+    doc.setFontSize(10);
+    doc.setTextColor(12, 10, 9);
+    doc.text('Total payable to venue', margin + 6, finalY + 13);
+    doc.text(money2(invoiceTotal), pageW - margin - 6, finalY + 13, { align: 'right' });
 
-    doc.setFontSize(9);
+    // Footnote
     doc.setFont('helvetica', 'italic');
+    doc.setFontSize(8);
     doc.setTextColor(112, 107, 102);
-    doc.text('Venue share is 20% of sales after refunds.', 40, finalY + 60);
+    doc.text('Venue share is 20% of sales after refunds.', margin, finalY + totalH + 16);
 
     const slug = (selectedName || 'venue').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
     doc.save(`LEMO-Venue-Payout-${slug}.pdf`);
