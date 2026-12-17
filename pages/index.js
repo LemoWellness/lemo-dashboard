@@ -398,15 +398,12 @@ export default function Home() {
       }
     });
 
-    // Logo top right
+    // Logo top right — preserve aspect ratio (source is ~2.48:1)
     const logoData = await loadLogoDataUrl();
     if (logoData) {
-      const logoH = 36;
-      const logoW = logoH * (27665 / 27665); // will be adjusted; approximate from aspect
-      // Better: use known aspect or let it scale. Logo is wide.
-      const logoWAdj = 110;
-      const logoHAdj = 36;
-      doc.addImage(logoData, 'PNG', pageW - margin - logoWAdj, y, logoWAdj, logoHAdj);
+      const logoH = 32;
+      const logoW = logoH * (2154 / 869);
+      doc.addImage(logoData, 'PNG', pageW - margin - logoW, y + 2, logoW, logoH);
     }
 
     // Thin orange line under full header
@@ -460,10 +457,12 @@ export default function Home() {
 
     const money2 = (n) => `$${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+    const tableW = usableW * 0.75;
+
     autoTable(doc, {
       startY: detailY,
       margin: { left: margin, right: margin },
-      tableWidth: usableW,
+      tableWidth: tableW,
       head: [['Month', 'Net sales', 'Venue share (20%)']],
       body: invoiceRows.map(r => [r.label, money2(r.net), money2(r.venue)]),
       headStyles: {
@@ -475,9 +474,9 @@ export default function Home() {
       },
       styles: { fontSize: 9, cellPadding: 5, overflow: 'linebreak' },
       columnStyles: {
-        0: { cellWidth: usableW * 0.4 },
-        1: { halign: 'right', cellWidth: usableW * 0.3 },
-        2: { halign: 'right', cellWidth: usableW * 0.3 },
+        0: { cellWidth: tableW * 0.4 },
+        1: { halign: 'right', cellWidth: tableW * 0.3 },
+        2: { halign: 'right', cellWidth: tableW * 0.3 },
       },
       didParseCell: (data) => {
         if (data.section === 'head' && (data.column.index === 1 || data.column.index === 2)) {
@@ -490,12 +489,12 @@ export default function Home() {
     // Compact lightly shaded total row directly below the table
     const totalH = 20;
     doc.setFillColor(248, 244, 238);
-    doc.rect(margin, finalY, usableW, totalH, 'F');
+    doc.rect(margin, finalY, tableW, totalH, 'F');
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(10);
     doc.setTextColor(12, 10, 9);
     doc.text('Total payable to venue', margin + 6, finalY + 13);
-    doc.text(money2(invoiceTotal), pageW - margin - 6, finalY + 13, { align: 'right' });
+    doc.text(money2(invoiceTotal), margin + tableW - 6, finalY + 13, { align: 'right' });
 
     // Footnote
     doc.setFont('helvetica', 'italic');
